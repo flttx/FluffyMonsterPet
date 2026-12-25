@@ -187,7 +187,7 @@ fun PetScreen() {
             WishBubble(wish.zh, Modifier.offset {
                 val w = 168.dp.toPx()
                 IntOffset(
-                    (headX - w * 0.35f).coerceIn(12.dp.toPx(), 600.dp.toPx() - w - 12.dp.toPx()).toInt(),
+                    (headX - w * 0.06f).coerceIn(12.dp.toPx(), 600.dp.toPx() - w - 12.dp.toPx()).toInt(),
                     (headY - 62.dp.toPx()).coerceAtLeast(92.dp.toPx()).toInt()
                 )
             }) { session?.director?.skipWish() }

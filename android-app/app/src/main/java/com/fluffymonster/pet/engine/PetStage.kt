@@ -18,7 +18,6 @@ import com.google.android.filament.MaterialInstance.FloatElement
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.SwapChain
-import com.google.android.filament.SwapChainFlags
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
 import com.google.android.filament.VertexBuffer
@@ -46,7 +45,6 @@ class StageAssets(context: Context) {
     private val materialNames = assets.list("materials")!!.toList()
     val materials: Map<String, ByteBuffer> = materialNames.associate { it.removeSuffix(".filamat") to read("materials/$it") }
     val model = read("models/fluffy_monster.glb")
-    val vertexData = read("models/guard_data.bin")
     val coat = read("models/coat.bin")
     val furVolume = read("textures/fur_volume.bin")
     val face = FaceTracks(assets.open("models/face_tracks.json").bufferedReader().readText())
@@ -100,7 +98,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         private const val FOV = 26.0
         private const val FAR = 30.0
         private const val NEAR = 0.1
-        private const val SHELLS = 10
+        private const val SHELLS = 8
         private const val TARGET_Y = 0.455f
         const val BUBBLES = 14
         private val FACE_MESHES = listOf("MonsterHappyMouth", "MonsterOohMouth", "MonsterSadMouth", "MonsterTongue", "MonsterTear_L", "MonsterTear_R")
@@ -131,7 +129,6 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     private val entities = ArrayList<Int>()
 
     private val coat: Coat
-    private val guard: MaterialInstance
     private val bodyBuffer: VertexBuffer
     private val furBuffer: VertexBuffer
     private val tinted = ArrayList<MaterialInstance>()
@@ -167,7 +164,6 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     var fluff = 1f
         set(v) {
             field = v
-            guard.setParameter("furLength", v)
             coat.length = v
         }
 
@@ -187,16 +183,12 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         private set
     var viewHeight = 1
         private set
-    var renderScale = 0.8f
+    var renderScale = 0.65f
         private set
     var onResize: (Int, Int) -> Unit = { _, _ -> }
     private var time = 0f
     private val scratch = FloatArray(16)
     private val rays = FloatArray(6)
-    private val prof = LongArray(3)
-    var experiment = false
-    private var noMsaa = false
-    private var profN = 0
 
     init {
         view.scene = scene
@@ -211,7 +203,6 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         asset.releaseSourceData()
         coat = Coat(assets.coat, engine.transformManager) { asset.getFirstEntityByName(it) }
         coat.touch = touch
-        guard = material("pet_guard_hair").apply { setParameter("furLength", 1f) }
         bodyBuffer = VertexBuffer.Builder().vertexCount(coat.count).bufferCount(1)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, Coat.BODY_STRIDE)
             .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.UBYTE4, 12, Coat.BODY_STRIDE)
@@ -243,28 +234,9 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         val crumb = toyFood(0.85f, 0.42f, 0.18f, 0.2f)
         crumbs = List(10) { toy(sphere, crumb, 4) }
         attachSurface()
-        // TEMP experiment
-        val x = java.io.File(context.getExternalFilesDir(null), "x").takeIf { it.exists() }?.readText()?.trim()?.split(",") ?: emptyList()
-        if (x.size == 4) {
-            experiment = true
-            val n = x[0].toInt()
-            shells.forEachIndexed { i, e -> if (i >= n) scene.remove(e) else shellInstances[i].setParameter("shell", (i + 1f) / n) }
-            if (x[1] == "0") scene.remove(asset.getFirstEntityByName("MonsterGuardHair"))
-            renderScale = x[2].toFloat()
-            noMsaa = x[3] == "0"
-        }
     }
 
     private fun dressPet() {
-        val data = assets.vertexData
-        val w = data.int
-        val h = data.int
-        val petData = Texture.Builder().width(w).height(h).levels(1)
-            .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8).build(engine)
-        petData.setImage(engine, 0, Texture.PixelBufferDescriptor(data.slice(), Texture.Format.RGBA, Texture.Type.UBYTE))
-        textures.add(petData)
-        val nearest = TextureSampler(TextureSampler.MinFilter.NEAREST, TextureSampler.MagFilter.NEAREST, TextureSampler.WrapMode.CLAMP_TO_EDGE)
-
         val vol = assets.furVolume
         val size = vol.int
         val levels = vol.int
@@ -280,7 +252,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         textures.add(volume)
         val tiled = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_NEAREST, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
 
-        surface(bodyBuffer, coat.bodyIndices, listOf(material("pet_body"))) { 6 }
+        surface(bodyBuffer, coat.bodyIndices, listOf(material("pet_body"))) { 7 }
         val shellMaterial = compile("pet_fur_shell")
         shellInstances += List(SHELLS) { i ->
             newInstance(shellMaterial).apply {
@@ -289,7 +261,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
                 setParameter("furVolume", volume, tiled)
             }
         }
-        shells += surface(furBuffer, coat.shellIndices, shellInstances) { 1 + (SHELLS - 1 - it) / 2 }
+        shells += surface(furBuffer, coat.shellIndices, shellInstances) { SHELLS - 1 - it }
         val lids = material("pet_lid").also { it.setCullingMode(Material.CullingMode.NONE) }
         val cavity = material("pet_mouth").also { it.setParameter("tongue", 0f) }
         val tongue = material("pet_mouth").also { it.setParameter("tongue", 1f) }
@@ -304,7 +276,6 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
             rm.setReceiveShadows(ri, false)
             rm.setCulling(ri, false)
             val mi = when {
-                name == "MonsterGuardHair" -> { rm.setPriority(ri, 5); guard }
                 name.startsWith("MonsterEyelid") -> lids
                 name.startsWith("MonsterEye_") -> material("pet_eye").also {
                     it.setParameter("side", if (name.endsWith("L")) 1f else -1f)
@@ -316,7 +287,6 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
             }
             for (p in 0 until rm.getPrimitiveCount(ri)) rm.setMaterialInstanceAt(ri, p, mi)
         }
-        guard.setParameter("petData", petData, nearest)
     }
 
     private fun surface(vb: VertexBuffer, idx: ShortArray, looks: List<MaterialInstance>, priority: (Int) -> Int): List<Int> {
@@ -385,8 +355,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         uiHelper.renderCallback = object : UiHelper.RendererCallback {
             override fun onNativeWindowChanged(surface: Surface) {
                 swapChain?.let { engine.destroySwapChain(it) }
-                val msaa = if (!noMsaa && SwapChain.isMSAASwapChainSupported(engine, 4)) SwapChainFlags.CONFIG_MSAA_4_SAMPLES else 0L
-                swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags or msaa)
+                swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
                 displayHelper.attach(renderer, surfaceView.display)
             }
 
@@ -426,7 +395,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     /** Trades shell count for frame rate. Level 0 is best. */
     fun setQuality(level: Int) {
         val rm = engine.renderableManager
-        val skip = when (level) { 0 -> 0; 1 -> 4; else -> 7 }
+        val skip = level
         val keep = shells.size - skip
         for ((i, e) in shells.withIndex()) {
             val on = i < keep
@@ -437,17 +406,12 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
 
     fun update(dt: Float) {
         time += dt
-        val t0 = System.nanoTime()
         rig.update(dt)
-        val t1 = System.nanoTime()
         touch.decay(dt)
         placeCamera()
         solveCoat()
-        val t2 = System.nanoTime()
         pushUniforms()
         placeToys()
-        prof[0] += t1 - t0; prof[1] += t2 - t1; prof[2] += System.nanoTime() - t2
-        if (++profN == 120) { android.util.Log.d("PetPacer", "rig %.1f coat %.1f push %.1f".format(prof[0] / 1.2e8, prof[1] / 1.2e8, prof[2] / 1.2e8)); prof.fill(0); profN = 0 }
     }
 
     private fun placeCamera() {
@@ -483,16 +447,6 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     }
 
     private fun pushUniforms() {
-        guard.let { m ->
-            m.setParameter("moodTint", moodTint[0], moodTint[1], moodTint[2])
-            m.setParameter("mouth", rig.hideSmile, rig.sadMouth, rig.openLaugh, rig.openOoh)
-            m.setParameter("blush", blush)
-            m.setParameter("time", time)
-            m.setParameter("wind", windX, 0.10f, windZ, windStrength)
-            m.setParameter("inertia", rig.inertia[0], rig.inertia[1], rig.inertia[2])
-            m.setParameter("touchPos", FloatElement.FLOAT4, touch.pos, 0, 6)
-            m.setParameter("touchDir", FloatElement.FLOAT4, touch.dir, 0, 6)
-        }
         for (m in tinted) m.setParameter("moodTint", moodTint[0], moodTint[1], moodTint[2])
         for (m in eyes) {
             m.setParameter("wet", wet); m.setParameter("pupil", pupil); m.setParameter("sparkle", sparkle)

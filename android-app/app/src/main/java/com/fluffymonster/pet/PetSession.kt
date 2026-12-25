@@ -97,7 +97,7 @@ class PetSession(
         Choreographer.getInstance().postFrameCallback(this)
         val raw = if (lastNanos == 0L) 1f / 60f else (nanos - lastNanos) * 1e-9f
         lastNanos = nanos
-        pacer.frame(raw)?.let { if (!stage.experiment) stage.setQuality(it) }
+        pacer.frame(raw)?.let(stage::setQuality)
         val began = System.nanoTime()
         director.update(raw.coerceIn(0.001f, 0.05f), android.os.SystemClock.uptimeMillis())
         pacer.work += System.nanoTime() - began
@@ -140,9 +140,11 @@ class FramePacer {
     private var level = 0
     private var good = 0
     private var floor = 0
+    private var warmup = 4f
 
     fun frame(dt: Float): Int? {
         if (dt > 0.5f) return null
+        if (warmup > 0f) { warmup -= dt; shown = 0; work = 0L; return null }
         time += dt
         frames++
         if (time < 2f) return null

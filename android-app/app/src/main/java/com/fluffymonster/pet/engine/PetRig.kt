@@ -52,7 +52,11 @@ class PetRig(asset: FilamentAsset, private val tm: TransformManager, private val
     private val index = HashMap<Clip, Int>()
     private val duration = HashMap<Clip, Float>()
 
-    private class Bone(val inst: Int, val parent: Int)
+    /** Filament reorders transform instances whenever hierarchies change, so only entities are safe to keep. */
+    private inner class Bone(val entity: Int, val parentEntity: Int) {
+        val inst get() = tm.getInstance(entity)
+        val parent get() = tm.getInstance(parentEntity)
+    }
 
     private val bones = HashMap<String, Bone>()
     private val asset = asset
@@ -159,9 +163,9 @@ class PetRig(asset: FilamentAsset, private val tm: TransformManager, private val
     }
 
     private fun bone(name: String): Bone? = bones.getOrPut(name) {
-        val inst = tm.getInstance(asset.getFirstEntityByName(name))
-        val parent = if (inst != 0) tm.getInstance(tm.getParent(inst)) else 0
-        Bone(inst, parent)
+        val entity = asset.getFirstEntityByName(name)
+        val inst = tm.getInstance(entity)
+        Bone(entity, if (inst != 0) tm.getParent(inst) else 0)
     }.takeIf { it.inst != 0 }
 
     val introPlaying get() = clip == Clip.INTRO

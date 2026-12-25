@@ -2,13 +2,11 @@
 """Build the Android runtime pet from the round web model.
 
 Outputs into android-app/app/src/main/assets:
-  models/fluffy_monster.glb   skeleton, animation, guard hairs and face parts
+  models/fluffy_monster.glb   skeleton, animation and face parts
   models/coat.bin             body surface solved on the CPU each frame (skin, morphs, light, fur) and used for picking
-  models/guard_data.bin       RGBA8 texture, 4 texels per guard hair (see DATA LAYOUT)
   models/face_tracks.json     morph weight tracks, blended in Kotlin
   textures/fur_volume.bin     tileable 64^3 RG8 strand field with mip chain
 
-DATA LAYOUT per id: [flow.xyz, ao] [normal.xyz, lift] [mouthClean rgb(sqrt), a] [mouthEmote]
 Requires: numpy, meshoptimizer.
 """
 import ctypes
@@ -24,9 +22,7 @@ SRC = ROOT / "web-studio/assets/fluffy_monster_round.glb"
 OUT = ROOT / "android-app/app/src/main/assets"
 BODY_TRIS = 17000
 SHELL_TRIS = 6000
-GUARD_COUNT = 6000
 HIT_TRIS = 1800
-IDS_PER_ROW = 256
 rng = np.random.default_rng(17329)
 
 DTYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
@@ -101,20 +97,6 @@ def simplify(idx, pos, attrs, weights, tris):
         dst, idx.astype(np.uint32), pos.astype(np.float32), attrs.astype(np.float32),
         np.asarray(weights, np.float32), target_index_count=tris * 3, target_error=ctypes.c_float(1.0))
     return dst[:n].copy()
-
-
-def pack_ids(ids):
-    return np.stack([(ids % IDS_PER_ROW) * 4, ids // IDS_PER_ROW], 1).astype(np.float32)
-
-
-def vertex_data(flow, ao, nrm, lift, clean, emote):
-    n = len(flow)
-    t = np.zeros((n, 4, 4), np.uint8)
-    t[:, 0] = u8(np.c_[flow * 0.5 + 0.5, ao])
-    t[:, 1] = u8(np.c_[nrm * 0.5 + 0.5, lift])
-    t[:, 2] = u8(np.c_[np.sqrt(np.clip(clean[:, :3], 0, 1)), clean[:, 3]])
-    t[:, 3] = u8(emote)
-    return t
 
 
 def write_coat(path, body, shell, hit, pos, nrm, flow, dye, fur, clean, emote, joints, weights, morphs, joint_names, ibm):
@@ -240,39 +222,6 @@ def main():
     write_coat(OUT / "models/coat.bin", body_tri, shell_tri, hit_tri, pos, nrm, flow, dye, fur, clean, emote,
                joints, weights, morphs, joint_names, g.accessor(j["skins"][skin]["inverseBindMatrices"]))
 
-    furry = idx.reshape(-1, 3)
-    furry = furry[(fur[furry, 0] > 0.0084).all(1)].ravel()
-    # Guard hairs: five-vertex tapered ribbons, billboarded in the vertex shader.
-    t = furry.reshape(-1, 3)
-    area = np.linalg.norm(np.cross(pos[t[:, 1]] - pos[t[:, 0]], pos[t[:, 2]] - pos[t[:, 0]]), axis=1)
-    p = area * np.clip(fur[t, 0].mean(1) - 0.10, 0, 1)
-    pick = t[rng.choice(len(t), GUARD_COUNT, p=p / p.sum())]
-    b = rng.dirichlet((1, 1, 1), GUARD_COUNT)
-    dominant = pick[np.arange(GUARD_COUNT), b.argmax(1)]
-
-    def lerp(x):
-        return (x[pick] * b[..., None]).sum(1)
-
-    gpos, gnrm = lerp(pos), norm(lerp(nrm))
-    gflow = norm(lerp(flow) - gnrm * (lerp(flow) * gnrm).sum(1, keepdims=True))
-    d = vertex_data(gflow, lerp(fur)[:, 1], gnrm, lerp(fur)[:, 2], lerp(clean), lerp(emote))
-    ids = np.arange(GUARD_COUNT)
-    shape = np.array([[-1, 0], [1, 0], [-0.72, 0.5], [0.72, 0.5], [0, 1]], np.float32)
-    rep = lambda x: np.repeat(x, 5, axis=0)
-    gi = (np.array([0, 1, 2, 2, 1, 3, 2, 3, 4]) + np.arange(GUARD_COUNT)[:, None] * 5).ravel().astype(np.uint16)
-    meshes.append({"name": "MonsterGuardHair", "primitives": [{
-        "attributes": {
-            "POSITION": w.add(rep(gpos).astype(np.float32), 5126, "VEC3", 34962, minmax=True),
-            "NORMAL": w.add(rep(gnrm).astype(np.float32), 5126, "VEC3", 34962),
-            "COLOR_0": w.add(rep(u8(np.c_[np.sqrt(np.clip(lerp(dye), 0, 1)), lerp(fur)[:, 0]])), 5121, "VEC4", 34962, True),
-            "TEXCOORD_0": w.add(rep(pack_ids(ids)), 5126, "VEC2", 34962),
-            "TEXCOORD_1": w.add(np.tile(shape, (GUARD_COUNT, 1)), 5126, "VEC2", 34962),
-            "JOINTS_0": w.add(rep(joints[dominant]).astype(np.uint8), 5121, "VEC4", 34962),
-            "WEIGHTS_0": w.add(rep(weights[dominant]), 5121, "VEC4", 34962, True),
-        },
-        "indices": w.add(gi, 5123, "SCALAR", 34963), "material": 0}]})
-    add_node("MonsterGuardHair", len(meshes) - 1)
-
     skins = []
     for s in j["skins"]:
         s = dict(s)
@@ -324,15 +273,11 @@ def main():
         + struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(w.bin), 0x004E4942) + bytes(w.bin)
     (OUT / "models/fluffy_monster.glb").write_bytes(glb)
 
-    rows = -(-len(d) // IDS_PER_ROW)
-    img = np.zeros((rows * IDS_PER_ROW, 4, 4), np.uint8)
-    img[:len(d)] = d
-    (OUT / "models/guard_data.bin").write_bytes(struct.pack("<II", IDS_PER_ROW * 4, rows) + img.tobytes())
     (OUT / "models/face_tracks.json").write_text(json.dumps(
         {"targets": body_mesh["extras"]["targetNames"], "rest": body_mesh["weights"], "lids": lids, "clips": tracks}, separators=(",", ":")))
 
     (OUT / "textures/fur_volume.bin").write_bytes(strand_volume())
-    print(f"glb {len(glb) / 1e6:.2f} MB, guard data {rows} rows")
+    print(f"glb {len(glb) / 1e6:.2f} MB")
 
 
 if __name__ == "__main__":

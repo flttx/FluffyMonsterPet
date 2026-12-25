@@ -3,7 +3,6 @@ material {
     shadingModel : unlit,
     blending : masked,
     maskThreshold : 0.5,
-    alphaToCoverage : true,
     culling : back,
     requires : [ color, custom0, custom1, custom2, custom3 ],
     variables : [ tint, volume ],
@@ -29,7 +28,7 @@ fragment {
         prepareMaterial(material);
         vec2 strand = texture(materialParams_furVolume, variable_volume.xyz).rg;
         float h = variable_volume.w;
-        float alpha = clamp((strand.r - h) / max(fwidth(strand.r), 0.02) + 0.5, 0.0, 1.0) * variable_tint.a;
+        float alpha = step(h, strand.r) * variable_tint.a;
         material.baseColor = vec4(variable_tint.rgb * (0.91 + 0.17 * strand.g) * (0.93 + 0.2 * max(strand.r - h, 0.0)), alpha);
     }
 }
