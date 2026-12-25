@@ -45,8 +45,8 @@ fragment {
         float a = atan(p.y, p.x);
         float fibers = sin(a * 61.0 + r * 14.0) * 0.075 + sin(a * 118.0 - r * 5.0) * 0.06 + cos(a * 29.0 + r * 9.0) * 0.05;
         float bottom = 1.0 - smoothstep(-0.74, 0.36, p.y);
-        vec3 iris = mix(vec3(0.085, 0.020, 0.003), vec3(0.96, 0.40, 0.028), 0.28 + 0.72 * bottom);
-        float pInner = clamp(0.545 * materialParams.pupil, 0.42, 0.66);
+        vec3 iris = mix(vec3(0.16, 0.045, 0.006), vec3(1.05, 0.47, 0.040), 0.34 + 0.66 * bottom);
+        float pInner = clamp(0.505 * materialParams.pupil, 0.40, 0.62);
         float caustic = smoothstep(pInner, 0.70, r) * (1.0 - smoothstep(0.70, 0.79, r)) * smoothstep(-0.02, -0.68, p.y);
         iris = mix(iris, vec3(1.18, 0.56, 0.055), caustic * 0.65);
         iris *= 0.84 + fibers + 0.26 * smoothstep(pInner, 0.74, r);
@@ -55,15 +55,15 @@ fragment {
         col = mix(col, vec3(0.026, 0.009, 0.004), smoothstep(0.735, 0.805, r));
         col = mix(col, vec3(0.32, 0.265, 0.222) * (0.68 + 0.40 * clamp(n.z, 0.0, 1.0)), smoothstep(0.835, 0.888, r));
         float lid = smoothstep(0.16, 0.80, n.y);
-        col *= (1.0 - 0.80 * lid) * materialParams.moodTint;
-        col = mix(col, vec3(0.018, 0.008, 0.006), smoothstep(0.80, 0.985, length(n.xy)));
+        col *= (1.0 - 0.62 * lid) * materialParams.moodTint;
+        col = mix(col, vec3(0.018, 0.008, 0.006), smoothstep(0.88, 1.0, length(n.xy)));
 
         vec3 winL = vec3(0.4695, 0.5394, 0.6992);
         vec3 bncL = vec3(-0.5621, 0.4216, 0.7127);
         col += vec3(0.038, 0.046, 0.062) * smoothstep(0.14, 0.82, n.y) * (1.0 - smoothstep(0.76, 0.94, length(n.xy)));
-        col += vec3(1.26, 1.21, 1.15) * softbox(R, winL, vec2(0.155, 0.215), -0.18);
+        col += vec3(1.26, 1.21, 1.15) * softbox(R, winL, vec2(0.185, 0.245), -0.18);
         col += vec3(0.10) * pow(max(0.0, dot(R, winL)), 22.0);
-        col += vec3(0.56, 0.65, 0.80) * softbox(R, bncL, vec2(0.110, 0.140), 0.16);
+        col += vec3(0.56, 0.65, 0.80) * softbox(R, bncL, vec2(0.130, 0.160), 0.16);
         vec2 star = (p - vec2(0.20, -0.30)) * (7.0 - 2.4 * materialParams.sparkle);
         float glint = max(0.0, 1.0 - sqrt(abs(star.x)) - sqrt(abs(star.y)));
         col += vec3(1.0, 0.93, 0.80) * glint * 2.2 * materialParams.sparkle;

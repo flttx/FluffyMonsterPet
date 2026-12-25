@@ -35,6 +35,7 @@ import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
@@ -283,6 +284,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
             newInstance(shellMaterial).apply {
                 setParameter("shell", (i + 1f) / SHELLS)
                 setParameter("furTile", 15f)
+                setParameter("depthShade", 0.25f)
                 setParameter("furVolume", volume, tiled)
             }
         }
@@ -435,7 +437,13 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         for ((i, e) in shells.withIndex()) {
             val on = i < keep
             rm.setLayerMask(rm.getInstance(e), 0xff, if (on) 1 else 0)
-            if (on) shellInstances[i].setParameter("shell", (i + 1f) / keep)
+            if (!on) continue
+            val h = (i + 1f) / keep
+            // With few layers the lowest one sits closer to the skin, or bare spots show between tufts.
+            shellInstances[i].setParameter("shell", if (lightfield != null) h.pow(1.3f) else h)
+            // Each eye has far fewer pixels, so 3D gets thicker tufts with more shade between them.
+            shellInstances[i].setParameter("furTile", if (lightfield != null) Lightfield.FUR_TILE else 15f)
+            shellInstances[i].setParameter("depthShade", if (lightfield != null) Lightfield.FUR_SHADE else 0.25f)
         }
     }
 

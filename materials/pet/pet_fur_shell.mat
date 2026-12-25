@@ -9,7 +9,8 @@ material {
     parameters : [
         { type : sampler3d, name : furVolume, precision : medium },
         { type : float, name : shell },
-        { type : float, name : furTile }
+        { type : float, name : furTile },
+        { type : float, name : depthShade }
     ]
 }
 
@@ -29,6 +30,6 @@ fragment {
         vec2 strand = texture(materialParams_furVolume, variable_volume.xyz).rg;
         float h = variable_volume.w;
         float alpha = step(h, strand.r) * variable_tint.a;
-        material.baseColor = vec4(variable_tint.rgb * (0.91 + 0.17 * strand.g) * (0.93 + 0.2 * max(strand.r - h, 0.0)), alpha);
+        material.baseColor = vec4(variable_tint.rgb * (0.91 + 0.17 * strand.g) * (1.0 + materialParams.depthShade * (h - 0.62)) * (0.93 + 0.2 * max(strand.r - h, 0.0)), alpha);
     }
 }

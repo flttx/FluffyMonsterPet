@@ -202,9 +202,9 @@ struct Coat {
             uint8_t* o = body + v * BODY_STRIDE;
             putf(o + 0, x); putf(o + 4, y); putf(o + 8, z);
             puti(o + 12, pack(
-                (shade(r, 0.175f, 0.118f * hf, up, ao, 0.98f * kd + 0.125f * fill + 0.26f * cool + 0.25f * warm) * bed + (r * 0.45f + 0.16f) * sheen) * tint[0],
-                (shade(g, 0.118f, 0.145f * hf, up, ao, 0.935f * kd + 0.152f * fill + 0.285f * cool + 0.215f * warm) * bed + (g * 0.45f + 0.16f) * sheen) * tint[1],
-                (shade(bl, 0.072f, 0.182f * hf, up, ao, 0.895f * kd + 0.185f * fill + 0.305f * cool + 0.165f * warm) * bed + (bl * 0.45f + 0.16f) * sheen) * tint[2],
+                (shade(r, 0.170f, 0.092f * hf, up, ao, 1.10f * kd + 0.125f * fill + 0.26f * cool + 0.25f * warm) * bed + (r * 0.45f + 0.16f) * sheen) * tint[0],
+                (shade(g, 0.104f, 0.112f * hf, up, ao, 1.03f * kd + 0.152f * fill + 0.285f * cool + 0.215f * warm) * bed + (g * 0.45f + 0.16f) * sheen) * tint[1],
+                (shade(bl, 0.056f, 0.142f * hf, up, ao, 0.96f * kd + 0.185f * fill + 0.305f * cool + 0.165f * warm) * bed + (bl * 0.45f + 0.16f) * sheen) * tint[2],
                 bare * (1.0f - smooth(0.32f, 0.85f, cavity)) * (0.42f - 0.36f * smooth(0.20f, 0.88f, fur[v4 + 3])) * ao * 2.0f
             ));
             puti(o + 16, (byte(nx)) | (byte(ny) << 8) | (byte(nz) << 16));
@@ -232,9 +232,9 @@ struct Coat {
             putf(p + 24, nx * n2 + fx * c2 + ex); putf(p + 28, ny * n2 + fy * c2 + ey); putf(p + 32, nz * n2 + fz * c2 + ez);
 
             float kf = max(0.0f, (key + 0.26f) / 1.26f) * hf;
-            float dr = 0.98f * kf + 0.125f * fill + 0.26f * cool + 0.25f * warm;
-            float dg = 0.935f * kf + 0.152f * fill + 0.285f * cool + 0.215f * warm;
-            float db = 0.895f * kf + 0.185f * fill + 0.305f * cool + 0.165f * warm;
+            float dr = 1.10f * kf + 0.125f * fill + 0.26f * cool + 0.25f * warm;
+            float dg = 1.03f * kf + 0.152f * fill + 0.285f * cool + 0.215f * warm;
+            float db = 0.96f * kf + 0.185f * fill + 0.305f * cool + 0.165f * warm;
             float aoRoot = ao * 0.74f; float aoTip = ao + (1.0f - ao) * 0.42f;
             float alpha = smooth(0.0004f, 0.0016f, len);
             // Kajiya-Kay style satin along the tip tangent, plus the backlit plush halo.
@@ -250,14 +250,14 @@ struct Coat {
             float hk = max(0.0f, key) * graze;
             float haloAo = ao + (1.0f - ao) * 0.55f;
             puti(p + 36, pack(
-                shade(r, 0.175f, 0.118f * hf, up, aoRoot, dr) * 0.50f * tint[0],
-                shade(g, 0.118f, 0.145f * hf, up, aoRoot, dg) * 0.50f * tint[1],
-                shade(bl, 0.072f, 0.182f * hf, up, aoRoot, db) * 0.50f * tint[2], alpha
+                shade(r, 0.170f, 0.092f * hf, up, aoRoot, dr) * 0.50f * tint[0],
+                shade(g, 0.104f, 0.112f * hf, up, aoRoot, dg) * 0.50f * tint[1],
+                shade(bl, 0.056f, 0.142f * hf, up, aoRoot, db) * 0.50f * tint[2], alpha
             ));
             puti(p + 40, pack(
-                (shade(r, 0.175f, 0.118f * hf, up, aoTip, dr) * 1.30f + satin * (0.040f + r * 0.15f) + (r * 0.64f + 0.36f) * (0.32f * hc + 0.34f * hw + 0.24f * hk) * haloAo) * tint[0],
-                (shade(g, 0.118f, 0.145f * hf, up, aoTip, dg) * 1.30f + satin * (0.040f + g * 0.15f) + (g * 0.64f + 0.36f) * (0.36f * hc + 0.30f * hw + 0.22f * hk) * haloAo) * tint[1],
-                (shade(bl, 0.072f, 0.182f * hf, up, aoTip, db) * 1.30f + satin * (0.040f + bl * 0.15f) + (bl * 0.64f + 0.36f) * (0.39f * hc + 0.22f * hw + 0.19f * hk) * haloAo) * tint[2], 1.0f
+                (shade(r, 0.170f, 0.092f * hf, up, aoTip, dr) * 1.30f + satin * (0.040f + r * 0.15f) + (r * 0.64f + 0.36f) * (0.40f * hc + 0.50f * hw + 0.24f * hk) * haloAo) * tint[0],
+                (shade(g, 0.104f, 0.112f * hf, up, aoTip, dg) * 1.30f + satin * (0.040f + g * 0.15f) + (g * 0.64f + 0.36f) * (0.45f * hc + 0.42f * hw + 0.22f * hk) * haloAo) * tint[1],
+                (shade(bl, 0.056f, 0.142f * hf, up, aoTip, db) * 1.30f + satin * (0.040f + bl * 0.15f) + (bl * 0.64f + 0.36f) * (0.50f * hc + 0.30f * hw + 0.19f * hk) * haloAo) * tint[2], 1.0f
             ));
         }
     }

@@ -125,7 +125,9 @@ class Lightfield(private val engine: Engine, scene: Scene, private val weave: Ma
         /** One column per lens: 1200 px * 3 subpixels / pitch 10 leaves 360 distinct columns per eye. */
         const val WIDTH = 360
         const val HEIGHT = 576
-        const val SHELLS = 3
+        const val SHELLS = 4
+        const val FUR_TILE = 9f
+        const val FUR_SHADE = 0.3f
         private const val PER_FRAME = 2
         private const val STEP = 0.074f
         private const val REST_DISTANCE = 4.47f
