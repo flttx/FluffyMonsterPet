@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <link rel="icon" href="data:," />
+  <title>Fluffy Monster · 实时毛绒画廊对比</title>
+  <style>
+    :root {
+      --bg-top: #F7EFE5;
+      --bg-bot: #E9D9C6;
+      --card-bg: rgba(255, 252, 248, 0.78);
+      --card-border: rgba(255, 255, 255, 0.86);
+      --ink: #3F2D20;
+      --ink-muted: #7C6350;
+      --accent: #3EB8A0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bot) 100%);
+      font-family: "PingFang SC", "Hiragino Sans GB", "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ink);
+      padding: 28px 20px 44px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .header {
+      max-width: 1020px;
+      margin: 0 auto 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 22px;
+      border-radius: 22px;
+      background: var(--card-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--card-border);
+      box-shadow: 0 10px 30px rgba(102, 71, 42, 0.08), inset 0 1px 0 rgba(255,255,255,0.92);
+    }
+    .title-group h1 {
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .title-group p {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin-top: 3px;
+    }
+    .header-actions {
+      display: flex; align-items: center; gap: 10px;
+    }
+    #status {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: rgba(62, 184, 160, 0.12);
+      border: 1px solid rgba(62, 184, 160, 0.28);
+      color: #216658;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .back-link {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      box-shadow: 0 3px 10px rgba(102, 71, 42, 0.08);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .back-link:hover { background: #FFFDF9; transform: translateY(-1px); }
+
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+    .cell {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      background: radial-gradient(circle at 50% 44%, #F2DEC6 0%, #DFC3A1 68%, #C6A27C 100%);
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.82);
+      box-shadow:
+        0 14px 32px rgba(92, 62, 34, 0.11),
+        0 3px 8px rgba(92, 62, 34, 0.06);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+    }
+    .cell:hover {
+      transform: translateY(-2px);
+      box-shadow:
+        0 18px 38px rgba(92, 62, 34, 0.14),
+        0 4px 10px rgba(92, 62, 34, 0.08);
+    }
+    .cell img, .cell canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .tag {
+      position: absolute; top: 12px; left: 12px; z-index: 2;
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(255, 251, 246, 0.80);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      box-shadow: 0 4px 14px rgba(80, 55, 35, 0.12);
+    }
+    .tag-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #C9A17A;
+    }
+    .tag.live .tag-dot { background: var(--accent); }
+
+    @media (max-width: 680px) {
+      body { padding: 14px 12px 28px; }
+      .header { padding: 14px 16px; margin-bottom: 16px; }
+      #grid { gap: 10px; }
+      .cell { border-radius: 14px; }
+      .tag { top: 8px; left: 8px; font-size: 11px; padding: 4px 9px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="title-group">
+      <h1>Fluffy Monster · 实时渲染对比画廊</h1>
+      <p>Blender Cycles 离线参考 vs WebGL2 155k 根实时毛绒 · 猫系精绑 v12</p>
+    </div>
+    <div class="header-actions">
+      <div id="status">正在渲染实时对比…</div>
+      <a class="back-link" href="./index.html?v=cat_v12">返回互动工作室</a>
+    </div>
+  </header>
+
+  <main id="grid">
+    <div class="cell"><img src="./refs/ref_plush_target.png" alt="Ref 1: Happy Idle" /><span class="tag"><span class="tag-dot"></span>Ref 1 · Happy Idle</span></div>
+    <div class="cell" id="out-happy"><span class="tag live"><span class="tag-dot"></span>WebGL2 · 开心待机</span></div>
+    <div class="cell"><img src="./refs/ref_02_side_peek.png" alt="Ref 2: Side Peek" /><span class="tag"><span class="tag-dot"></span>Ref 2 · Side Peek</span></div>
+    <div class="cell" id="out-peek"><span class="tag live"><span class="tag-dot"></span>WebGL2 · 侧边探头</span></div>
+    <div class="cell"><img src="./refs/ref_03_greet_wave.png" alt="Ref 3: Greet Wave" /><span class="tag"><span class="tag-dot"></span>Ref 3 · Greet Wave</span></div>
+    <div class="cell" id="out-wave"><span class="tag live"><span class="tag-dot"></span>WebGL2 · 猫爪招手</span></div>
+    <div class="cell"><img src="./refs/ref_04_sad_tears.png" alt="Ref 4: Sad Tears" /><span class="tag"><span class="tag-dot"></span>Ref 4 · Sad Tears</span></div>
+    <div class="cell" id="out-sad"><span class="tag live"><span class="tag-dot"></span>WebGL2 · 委屈落泪</span></div>
+    <div class="cell" id="out-closeup"><span class="tag live"><span class="tag-dot"></span>WebGL2 · 面部特写</span></div>
+    <div class="cell" id="out-angle"><span class="tag live"><span class="tag-dot"></span>WebGL2 · 35° 侧颜</span></div>
+  </main>
+
+  <iframe id="stage" src="./index.html?pose=happy&clean=1&v=cat_v12" style="position:fixed; left:-9999px; top:0; width:768px; height:768px; border:0;"></iframe>
+  <script>
+    const stage = document.getElementById('stage');
+    const status = document.getElementById('status');
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    async function runCapture() {
+      const win = stage.contentWindow;
+      for (let i = 0; i < 150; i++) {
+        if (win && win.__sceneReady) break;
+        await wait(100);
+      }
+      if (!win || !win.__sceneReady) {
+        status.textContent = 'ERROR: WebGL2 场景未能就绪';
+        return;
+      }
+      const poses = ['happy', 'peek', 'wave', 'sad', 'closeup', 'angle'];
+      for (const p of poses) {
+        win.__setPose(p);
+        await new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
+        const srcCanvas = win.document.querySelector('canvas');
+        const dst = document.createElement('canvas');
+        dst.width = srcCanvas.width;
+        dst.height = srcCanvas.height;
+        const ctx = dst.getContext('2d');
+        ctx.drawImage(srcCanvas, 0, 0);
+        document.getElementById('out-' + p).prepend(dst);
+      }
+      status.textContent = '6 组实时视角渲染完成';
+      window.__sheetDone = true;
+    }
+    stage.addEventListener('load', () => runCapture());
+  </script>
+</body>
+</html>

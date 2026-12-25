@@ -1,0 +1,13 @@
+{
+  "task_id": "ddbce651-3514-47d4-be70-45342446750b",
+  "model": "v3.5-20261108",
+  "texture": false,
+  "pbr": false,
+  "progress": 100,
+  "status": "success",
+  "credits_consumed": 30.0,
+  "cost_amount": "0.30",
+  "currency": "USD",
+  "created_at": "2026-12-23T12:33:29.360386Z",
+  "completed_at": "2026-12-23T12:35:07.252989Z"
+}

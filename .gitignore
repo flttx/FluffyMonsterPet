@@ -1,0 +1,62 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Secrets & Local Environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+android-app/local.properties
+
+# Python & Tooling Caches
+__pycache__/
+*.py[cod]
+*$py.class
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Node / Web Studio Dependencies
+web-studio/node_modules/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Android / Gradle Build Outputs & Caches
+android-app/build/
+android-app/app/build/
+android-app/.gradle/
+android-app/.kotlin/
+android-app/captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Local Downloaded Toolchains (Filament & Gradle archives, >400 MB)
+tools/
+
+# Blender Auto-Backups
+*.blend[0-9]
+*.blend@
+
+# Oversized Offline High-Poly Sculpt Sources (>50–200 MB, exceed GitHub 100 MB limit)
+# Keep lightweight editable rig: assets/blender/fluffy_monster_cat_rig.blend (~3.9 MB)
+# Keep runtime WebGL model: web-studio/assets/fluffy_monster_round.glb (~4.4 MB)
+assets/tripo/round_apose/**/*.blend
+assets/tripo/round_apose/tripo_round.blend
+assets/tripo/round_apose/tripo_round.glb
+assets/tripo/round_apose/tripo_rigged.glb
+assets/tripo/round_apose/*/round_sculpt.glb
+assets/tripo/round_apose/*/round_eyes.glb
+assets/tripo/round_apose/*/round_ears.glb
+assets/tripo/round_apose/plush_portrait/face.exr

@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fluffy Monster · 最新圆脸版效果与绑骨蒙皮预览</title>
+  <style>
+    :root {
+      --bg: #f6f2ea;
+      --surface: #fffdf9;
+      --surface-soft: #efe8dc;
+      --ink: #243638;
+      --muted: #5a6f70;
+      --accent: #1d6f6a;
+      --accent-soft: #dff1ee;
+      --border: #e2dacb;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    header {
+      background: linear-gradient(180deg, #fffdf9 0%, #f6f2ea 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 24px clamp(16px, 4vw, 48px) 20px;
+    }
+    .wrap { max-width: 1380px; margin: 0 auto; }
+    .top-row {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      gap: 16px; flex-wrap: wrap;
+    }
+    h1 { margin: 0 0 6px; font-size: clamp(22px, 3vw, 30px); letter-spacing: .01em; }
+    .sub { margin: 0; color: var(--muted); font-size: 14px; }
+    .ext-links { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .chip-link {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      background: var(--surface); border: 1px solid var(--border); color: var(--ink);
+    }
+    .chip-link:hover { background: var(--accent-soft); border-color: var(--accent); text-decoration: none; }
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px; margin-top: 18px;
+    }
+    .stat {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .stat-label { font-size: 12px; color: var(--muted); }
+    .stat-val { font-size: 20px; font-weight: 700; color: var(--accent); margin: 2px 0; }
+    .stat-desc { font-size: 12px; color: var(--muted); }
+
+    main { padding: 26px clamp(16px, 4vw, 48px) 56px; }
+    section { margin-bottom: 38px; }
+    .sec-head {
+      display: flex; justify-content: space-between; align-items: baseline;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+    }
+    h2 { margin: 0; font-size: 20px; }
+    .sec-note { font-size: 13px; color: var(--muted); margin: 0; }
+
+    /* Two-column hero: Slider compare + 3D Viewer */
+    .hero-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px; align-items: start;
+    }
+    @media (max-width: 980px) { .hero-grid { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden;
+      box-shadow: 0 8px 24px rgba(42, 36, 26, 0.05);
+    }
+    .panel-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 10px; flex-wrap: wrap;
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+      background: #fbf8f2;
+    }
+    .panel-title { font-weight: 700; font-size: 15px; }
+    .btn-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    button.pill {
+      cursor: pointer; border: 1px solid var(--border); background: var(--surface);
+      color: var(--ink); padding: 5px 11px; border-radius: 999px;
+      font: 600 12px/1.3 inherit; transition: background .15s, border-color .15s;
+    }
+    button.pill:hover { background: var(--surface-soft); }
+    button.pill[aria-pressed="true"] {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+    }
+
+    /* Comparison wipe stage */
+    .compare-stage {
+      position: relative; aspect-ratio: 1 / 1; width: 100%;
+      background: #e9d9c4; overflow: hidden;
+    }
+    .compare-stage img {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; display: block; pointer-events: none; user-select: none;
+    }
+    .compare-stage .img-after {
+      clip-path: inset(0 0 0 var(--split, 50%));
+    }
+    .compare-divider {
+      position: absolute; top: 0; bottom: 0; left: var(--split, 50%);
+      width: 2px; background: rgba(255,255,255,0.92);
+      box-shadow: 0 0 8px rgba(0,0,0,0.35); pointer-events: none;
+    }
+    .tag-badge {
+      position: absolute; top: 12px; padding: 4px 10px; border-radius: 999px;
+      background: rgba(24, 38, 39, 0.78); color: #fff; font-size: 12px; font-weight: 600;
+      backdrop-filter: blur(6px);
+    }
+    .tag-left { left: 12px; }
+    .tag-right { right: 12px; }
+    .slider-wrap {
+      padding: 10px 16px 14px; display: flex; align-items: center; gap: 12px;
+      border-top: 1px solid var(--border); background: #fbf8f2;
+    }
+    .slider-wrap label { font-size: 12px; color: var(--muted); white-space: nowrap; }
+    input[type="range"] {
+      --slider-track-size: 0.45rem;
+      --slider-thumb-size: 1.15rem;
+      --slider-track-radius: 999px;
+      --slider-thumb-radius: 50%;
+      --slider-track-color: #d6cebe;
+      --slider-fill-color: var(--accent);
+      --slider-thumb-color: var(--accent);
+      --slider-direction: to right;
+      --attr-min: 0;
+      --attr-max: 100;
+      --control-value: 50;
+      --slider-progress: calc((var(--control-value) - var(--attr-min)) / (var(--attr-max) - var(--attr-min)) * 100%);
+      appearance: none;
+      inline-size: 100%;
+      block-size: 2rem;
+      margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      block-size: var(--slider-track-size);
+      border-radius: var(--slider-track-radius);
+      background: linear-gradient(var(--slider-direction), var(--slider-fill-color) var(--slider-progress), var(--slider-track-color) var(--slider-progress));
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      inline-size: var(--slider-thumb-size); block-size: var(--slider-thumb-size);
+      margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+      border: 2px solid #fff; border-radius: var(--slider-thumb-radius);
+      background: var(--slider-thumb-color);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.22);
+    }
+    input[type="range"]::-moz-range-track {
+      block-size: var(--slider-track-size); border-radius: var(--slider-track-radius);
+      background: var(--slider-track-color);
+    }
+    input[type="range"]::-moz-range-progress {
+      block-size: var(--slider-track-size); border-radius: var(--slider-track-radius);
+      background: var(--slider-fill-color);
+    }
+    input[type="range"]::-moz-range-thumb {
+      inline-size: var(--slider-thumb-size); block-size: var(--slider-thumb-size);
+      border: 2px solid #fff; border-radius: var(--slider-thumb-radius);
+      background: var(--slider-thumb-color);
+    }
+    input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+    /* 3D Viewer */
+    .viewer-stage {
+      position: relative; aspect-ratio: 1 / 1; width: 100%;
+      background: radial-gradient(circle at 50% 42%, #f4e7d4 0%, #e1cab0 72%, #d1b597 100%);
+    }
+    .viewer-stage canvas { display: block; width: 100%; height: 100%; }
+    .viewer-hud {
+      position: absolute; left: 12px; right: 12px; bottom: 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+      pointer-events: none;
+    }
+    .viewer-status {
+      background: rgba(24, 38, 39, 0.78); color: #fff; font-size: 12px;
+      padding: 5px 10px; border-radius: 999px; backdrop-filter: blur(6px);
+    }
+
+    /* Galleries */
+    .cards {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .cards.wide { grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); }
+    @media (max-width: 600px) { .cards.wide { grid-template-columns: 1fr; } }
+    figure.card {
+      margin: 0; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden; cursor: zoom-in;
+      transition: transform .15s ease, box-shadow .15s ease;
+    }
+    figure.card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(42,36,26,0.08); }
+    figure.card img { display: block; width: 100%; height: auto; background: #ede3d5; }
+    figure.card figcaption {
+      padding: 10px 14px; font-size: 13px; color: var(--ink);
+      border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; gap: 8px;
+    }
+    figure.card figcaption span.meta { color: var(--muted); font-size: 12px; }
+
+    details.history {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px 18px;
+    }
+    details.history summary { cursor: pointer; font-weight: 700; font-size: 15px; }
+    details.history .cards { margin-top: 16px; }
+
+    /* Native Light-Dismiss Lightbox Dialog */
+    dialog#lightbox {
+      border: 0; padding: 0; margin: auto; max-width: min(94vw, 1500px); max-height: 92vh;
+      background: #171c1d; color: #fff; border-radius: 14px; overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+    }
+    dialog#lightbox::backdrop {
+      background: rgba(14, 18, 19, 0.72);
+      backdrop-filter: blur(4px);
+    }
+    .lb-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 16px;
+      padding: 10px 16px; background: #1f2728; border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .lb-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .lb-close {
+      cursor: pointer; border: 1px solid rgba(255,255,255,0.28); background: transparent;
+      color: #fff; padding: 4px 12px; border-radius: 999px; font: 600 12px inherit;
+    }
+    .lb-close:hover { background: rgba(255,255,255,0.14); }
+    .lb-body { display: grid; place-items: center; padding: 12px; max-height: calc(92vh - 50px); overflow: auto; }
+    .lb-body img { max-width: 100%; max-height: calc(92vh - 76px); object-fit: contain; display: block; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="top-row">
+        <div>
+          <h1>毛绒小怪兽 · 最新圆脸版效果预览（plush_portrait）</h1>
+          <p class="sub">造型基准：圆顶圆脸 A 姿 <code>input.png</code>（已放行双角差异） · 毛绒/受光基准：<code>ref_plush_target.png</code> · Blender Cycles 82.8 万根分层毛发</p>
+        </div>
+        <div class="ext-links">
+          <a class="chip-link" href="http://127.0.0.1:8327/" target="_blank" rel="noopener">旧版 Web Studio 实时互动 (8327) ↗</a>
+          <a class="chip-link" href="http://127.0.0.1:8327/compare.html" target="_blank" rel="noopener">旧版四动作对照 ↗</a>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-label">造型轮廓还原（对标 input.png）</div>
+          <div class="stat-val">~92%–95%</div>
+          <div class="stat-desc">7 轮灰模 + 面部精修，圆顶/A姿/大耳达标</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">面部立体感与毛发受光</div>
+          <div class="stat-val">2.17 → 2.87×</div>
+          <div class="stat-desc">Scenario 技能布光 + 0.57 法线混合</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Blender 离线毛发</div>
+          <div class="stat-val">828,775 根</div>
+          <div class="stat-desc">三层毛发 · 双角全 73 帧 0 穿模</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">绑骨 &amp; 蒙皮</div>
+          <div class="stat-val">25 根 FK 骨</div>
+          <div class="stat-desc">单点 ≤4 骨 · 1 套 Hello 挥手 · 缺表情/IK</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Hero: Wipe compare + Live 3D Skin/Rig Viewer -->
+    <section>
+      <div class="sec-head">
+        <h2>1. 实时卷帘对比 &amp; 3D 蒙皮骨骼检查</h2>
+        <p class="sec-note">左侧拖动滑块直接叠图比对；右侧可 360° 拖拽旋转最新圆脸版蒙皮 GLB（无毛发，含 25 根骨骼与 Hello 挥手动画）</p>
+      </div>
+      <div class="hero-grid">
+        <div class="panel">
+          <div class="panel-bar">
+            <span class="panel-title">参考图 vs 最新成品（plush_portrait）</span>
+            <div class="btn-group" id="ref-switches">
+              <button class="pill" data-src="./input.png" data-label="新造型基准 (input.png)" aria-pressed="true">对标新基准 input.png</button>
+              <button class="pill" data-src="../../renders/ref_plush_target.png" data-label="质感参考 (ref_plush_target)" aria-pressed="false">对标原质感图</button>
+              <button class="pill" data-src="./plush_face/portrait.png" data-label="原布光 (plush_face)" aria-pressed="false">对比调光前</button>
+            </div>
+          </div>
+          <div class="compare-stage" id="compare-stage">
+            <img id="img-before" src="./input.png" alt="参考图" />
+            <img id="img-after" class="img-after" src="./plush_portrait/portrait.png" alt="最新圆脸版渲染" />
+            <div class="compare-divider"></div>
+            <span class="tag-badge tag-left" id="tag-left">新造型基准 (input.png)</span>
+            <span class="tag-badge tag-right">最新成品 (plush_portrait)</span>
+          </div>
+          <div class="slider-wrap">
+            <label for="wipe-slider">对比位置</label>
+            <input type="range" id="wipe-slider" min="0" max="100" value="50" aria-valuetext="50%" />
+            <span id="wipe-pct" style="font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);min-width:34px;text-align:right">50%</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-bar">
+            <span class="panel-title">3D 蒙皮与 25 根骨骼预览（round_skin.glb）</span>
+            <div class="btn-group">
+              <button class="pill" id="btn-play" aria-pressed="true">播放 Hello</button>
+              <button class="pill" id="btn-bones" aria-pressed="true">显示骨骼</button>
+              <button class="pill" id="btn-mode" aria-pressed="false">纯灰模</button>
+              <button class="pill" id="btn-wire" aria-pressed="false">线框</button>
+              <button class="pill" id="btn-reset" aria-pressed="false">重置视角</button>
+            </div>
+          </div>
+          <div class="viewer-stage" id="viewer-stage">
+            <div class="viewer-hud">
+              <span class="viewer-status" id="viewer-info">正在加载 round_skin.glb (约 11.5 MB)…</span>
+              <span class="viewer-status">左键旋转 · 滚轮缩放 · 右键平移</span>
+            </div>
+          </div>
+          <div class="slider-wrap" style="justify-content:space-between">
+            <span style="font-size:12px;color:var(--muted)">注：GLB 源自 <code>rigged_plush</code> 阶段（30.3 万面减面 + 25 骨 + Hello），Blender 82.8 万根毛发不随 GLB 导出。</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Portrait & Lighting Comparisons -->
+    <section>
+      <div class="sec-head">
+        <h2>2. 最新阶段（plush_portrait）核心渲染与明暗对照</h2>
+        <p class="sec-note">点击任意图片可放大查看原图（点击背景或按 Esc 关闭）</p>
+      </div>
+      <div class="cards wide">
+        <figure class="card" data-title="全身对比（参考图 / 原布光 / 新版右上方柔光）">
+          <img src="./plush_portrait/full.png" alt="全身对比" loading="eager" />
+          <figcaption><span>全身对比 · plush_portrait</span><span class="meta">full.png</span></figcaption>
+        </figure>
+        <figure class="card" data-title="面部明暗与毛发受光对比（明暗比 2.17 → 2.87）">
+          <img src="./plush_portrait/comparison.png" alt="面部对比" loading="eager" />
+          <figcaption><span>面部明暗与毛发受光对比</span><span class="meta">comparison.png</span></figcaption>
+        </figure>
+        <figure class="card" data-title="正面 / 35° 特写 / 第 24 帧歪头挥手">
+          <img src="./plush_portrait/poses.png" alt="多角度与挥手" loading="lazy" />
+          <figcaption><span>正面 · 35° 特写 · 歪头挥手</span><span class="meta">poses.png</span></figcaption>
+        </figure>
+        <figure class="card" data-title="去色灰度明暗分布对比">
+          <img src="./plush_portrait/values.png" alt="灰度明暗对比" loading="lazy" />
+          <figcaption><span>灰度明暗对比（检查眼窝/口鼻/下巴体积）</span><span class="meta">values.png</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Fur, Horn Exclusion & Face Structure -->
+    <section>
+      <div class="sec-head">
+        <h2>3. 毛发细节、双角零覆盖 &amp; 面部灰模结构</h2>
+        <p class="sec-note">检查耳缘毛流、双角防穿模以及隐藏毛发后的底层五官网格起伏</p>
+      </div>
+      <div class="cards">
+        <figure class="card" data-title="面部精修灰模对比（隐藏毛发，正面 + 35°）">
+          <img src="./plush_face/structure.png" alt="面部灰模结构" loading="lazy" />
+          <figcaption><span>面部灰模起伏（plush_face）</span><span class="meta">structure.png</span></figcaption>
+        </figure>
+        <figure class="card" data-title="双角与耳缘毛发斜侧面特写（角面禁毛）">
+          <img src="./plush_groom/ear_angle.png" alt="双角耳缘特写" loading="lazy" />
+          <figcaption><span>双角禁毛 &amp; 耳缘特写</span><span class="meta">ear_angle.png</span></figcaption>
+        </figure>
+        <figure class="card" data-title="34° 斜侧面全身（毛流与体态）">
+          <img src="./plush_groom/quarter.png" alt="斜侧面全身" loading="lazy" />
+          <figcaption><span>34° 斜侧面全身</span><span class="meta">quarter.png</span></figcaption>
+        </figure>
+        <figure class="card" data-title="分层毛发前后局部对比（耳缘 / 腹部 / 脚底阴影）">
+          <img src="./plush_groom/details.png" alt="毛发局部对比" loading="lazy" />
+          <figcaption><span>分层毛发局部对比</span><span class="meta">details.png</span></figcaption>
+        </figure>
+        <figure class="card" data-title="最新正面高清原图（1280×1280）">
+          <img src="./plush_portrait/portrait.png" alt="正面高清原图" loading="lazy" />
+          <figcaption><span>最新正面高清原图</span><span class="meta">portrait.png</span></figcaption>
+        </figure>
+        <figure class="card" data-title="最新挥手动作高清原图（第 24 帧）">
+          <img src="./plush_portrait/wave.png" alt="挥手高清原图" loading="lazy" />
+          <figcaption><span>最新挥手动作（Frame 24）</span><span class="meta">wave.png</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Collapsible 7-round sculpt progression -->
+    <section>
+      <details class="history">
+        <summary>展开查看：前期 7 轮灰模造型演进对比（Tripo 原始 → 独立眼球 → 减薄耳背）</summary>
+        <div class="cards">
+          <figure class="card" data-title="第 0 步：Tripo H3.5 新生圆脸版 vs 旧 Blender 调整版">
+            <img src="./comparison.png" alt="Tripo 初版对照" loading="lazy" />
+            <figcaption><span>Tripo 新生圆脸版对照</span><span class="meta">round_apose/comparison.png</span></figcaption>
+          </figure>
+          <figure class="card" data-title="第 1 轮：去除眼球凸点、平滑耳根与下巴">
+            <img src="./sculpt/comparison.png" alt="第一轮修形" loading="lazy" />
+            <figcaption><span>第 1 轮 · 去眼凸点与耳根</span><span class="meta">sculpt/comparison.png</span></figcaption>
+          </figure>
+          <figure class="card" data-title="第 4 轮：收圆下巴与脸颊轮廓">
+            <img src="./round_contour/comparison.png" alt="第四轮收圆轮廓" loading="lazy" />
+            <figcaption><span>第 4 轮 · 收圆下巴轮廓</span><span class="meta">round_contour/comparison.png</span></figcaption>
+          </figure>
+          <figure class="card" data-title="第 6 轮：拆出独立眼球与眼睑结构">
+            <img src="./separate_eyes/gaze.png" alt="第六轮独立眼球" loading="lazy" />
+            <figcaption><span>第 6 轮 · 独立眼球与眼睑</span><span class="meta">separate_eyes/gaze.png</span></figcaption>
+          </figure>
+          <figure class="card" data-title="第 7 轮：减薄耳背与扩大内耳凹面">
+            <img src="./refined_ears/preview.png" alt="第七轮减薄耳背" loading="lazy" />
+            <figcaption><span>第 7 轮 · 耳背减薄至 41.7mm</span><span class="meta">refined_ears/preview.png</span></figcaption>
+          </figure>
+          <figure class="card" data-title="初版蒙皮与挥手验证（rigged_plush）">
+            <img src="./rigged_plush/comparison.png" alt="初版蒙皮对比" loading="lazy" />
+            <figcaption><span>初版蒙皮 &amp; 挥手</span><span class="meta">rigged_plush/comparison.png</span></figcaption>
+          </figure>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <dialog id="lightbox" closedby="any" aria-labelledby="lb-title">
+    <div class="lb-head">
+      <h3 id="lb-title">图片预览</h3>
+      <form method="dialog"><button class="lb-close" type="submit">关闭 (Esc)</button></form>
+    </div>
+    <div class="lb-body">
+      <img id="lb-img" src="" alt="" />
+    </div>
+  </dialog>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../../../web-studio/node_modules/three/build/three.module.js",
+        "three/addons/": "../../../web-studio/node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    // 1. Wipe slider (native input[type="range"] + CSS variable sync)
+    const slider = document.getElementById('wipe-slider');
+    const stage = document.getElementById('compare-stage');
+    const pctLabel = document.getElementById('wipe-pct');
+    function syncSlider() {
+      const val = slider.value;
+      slider.style.setProperty('--attr-min', slider.min || 0);
+      slider.style.setProperty('--attr-max', slider.max || 100);
+      slider.style.setProperty('--control-value', val);
+      slider.setAttribute('aria-valuetext', `${val}%`);
+      stage.style.setProperty('--split', `${val}%`);
+      pctLabel.textContent = `${val}%`;
+    }
+    syncSlider();
+    slider.addEventListener('input', syncSlider);
+
+    const imgBefore = document.getElementById('img-before');
+    const tagLeft = document.getElementById('tag-left');
+    const refButtons = [...document.querySelectorAll('#ref-switches button')];
+    for (const btn of refButtons) {
+      btn.addEventListener('click', () => {
+        refButtons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        imgBefore.src = btn.dataset.src;
+        tagLeft.textContent = btn.dataset.label;
+      });
+    }
+
+    // 2. Native <dialog closedby="any"> lightbox with Safari light-dismiss fallback
+    const dialog = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lb-img');
+    const lbTitle = document.getElementById('lb-title');
+    document.querySelectorAll('figure.card').forEach((card) => {
+      card.addEventListener('click', () => {
+        const img = card.querySelector('img');
+        lbImg.src = img.currentSrc || img.src;
+        lbImg.alt = img.alt;
+        lbTitle.textContent = card.dataset.title || img.alt;
+        dialog.showModal();
+      });
+    });
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      dialog.addEventListener('click', (event) => {
+        if (event.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        const inside = (
+          rect.top <= event.clientY && event.clientY <= rect.top + rect.height &&
+          rect.left <= event.clientX && event.clientX <= rect.left + rect.width
+        );
+        if (!inside) dialog.close();
+      });
+    }
+
+    // 3. Interactive 3D Viewer for rigged_plush/round_skin.glb
+    const container = document.getElementById('viewer-stage');
+    const infoEl = document.getElementById('viewer-info');
+    const scene = new THREE.Scene();
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.prepend(renderer.domElement);
+
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 50);
+    const defaultPos = new THREE.Vector3(0, 0.56, 2.05);
+    const defaultTarget = new THREE.Vector3(0, 0.45, 0);
+    camera.position.copy(defaultPos);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.copy(defaultTarget);
+
+    // Warm studio 3-point lighting
+    scene.add(new THREE.HemisphereLight(0xfff7ec, 0xc9b39d, 1.1));
+    const key = new THREE.DirectionalLight(0xfff4e8, 2.1);
+    key.position.set(1.6, 2.2, 2.1);
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0xd9ecff, 0.75);
+    fill.position.set(-2.0, 0.9, 1.4);
+    scene.add(fill);
+    const rim = new THREE.DirectionalLight(0xfff0dd, 1.15);
+    rim.position.set(-0.9, 1.5, -2.0);
+    scene.add(rim);
+
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(1.2, 48),
+      new THREE.MeshStandardMaterial({ color: 0xe3ccb2, roughness: 0.95 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+
+    let mixer = null;
+    let action = null;
+    let skeletonHelper = null;
+    let playing = true;
+    let clayMode = false;
+    let wireMode = false;
+    const originalMats = new Map();
+    const clayMat = new THREE.MeshStandardMaterial({ color: 0xbfc4c6, roughness: 0.78, metalness: 0.02 });
+    const meshes = [];
+
+    function resize() {
+      const w = container.clientWidth || 500;
+      const h = container.clientHeight || 500;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    new ResizeObserver(resize).observe(container);
+    resize();
+
+    const loader = new GLTFLoader();
+    loader.load(
+      './rigged_plush/round_skin.glb',
+      (gltf) => {
+        const root = gltf.scene;
+        scene.add(root);
+        let tris = 0;
+        let boneCount = 0;
+        root.traverse((obj) => {
+          if (obj.isBone) boneCount++;
+          if (obj.isMesh) {
+            meshes.push(obj);
+            originalMats.set(obj, obj.material);
+            const idx = obj.geometry.index;
+            tris += idx ? idx.count / 3 : obj.geometry.attributes.position.count / 3;
+          }
+        });
+        skeletonHelper = new THREE.SkeletonHelper(root);
+        skeletonHelper.material.depthTest = false;
+        skeletonHelper.material.transparent = true;
+        skeletonHelper.material.opacity = 0.85;
+        skeletonHelper.renderOrder = 10;
+        scene.add(skeletonHelper);
+
+        if (gltf.animations.length > 0) {
+          mixer = new THREE.AnimationMixer(root);
+          action = mixer.clipAction(gltf.animations[0]);
+          action.play();
+        }
+        infoEl.textContent = `已加载 · ${Math.round(tris).toLocaleString()} 三角面 · ${boneCount} 根骨骼 · 动画: ${gltf.animations[0]?.name || '无'}`;
+      },
+      (xhr) => {
+        if (xhr.total) {
+          infoEl.textContent = `加载中 ${Math.round((xhr.loaded / xhr.total) * 100)}%…`;
+        }
+      },
+      (err) => {
+        console.error(err);
+        infoEl.textContent = 'GLB 加载失败，请检查控制台。';
+      }
+    );
+
+    const btnPlay = document.getElementById('btn-play');
+    const btnBones = document.getElementById('btn-bones');
+    const btnMode = document.getElementById('btn-mode');
+    const btnWire = document.getElementById('btn-wire');
+    const btnReset = document.getElementById('btn-reset');
+
+    btnPlay.addEventListener('click', () => {
+      playing = !playing;
+      btnPlay.setAttribute('aria-pressed', String(playing));
+      btnPlay.textContent = playing ? '播放 Hello' : '已暂停';
+      if (action) action.paused = !playing;
+    });
+    btnBones.addEventListener('click', () => {
+      if (!skeletonHelper) return;
+      skeletonHelper.visible = !skeletonHelper.visible;
+      btnBones.setAttribute('aria-pressed', String(skeletonHelper.visible));
+    });
+    btnMode.addEventListener('click', () => {
+      clayMode = !clayMode;
+      btnMode.setAttribute('aria-pressed', String(clayMode));
+      clayMat.wireframe = wireMode;
+      for (const m of meshes) {
+        m.material = clayMode ? clayMat : originalMats.get(m);
+        if (!clayMode && m.material) m.material.wireframe = wireMode;
+      }
+    });
+    btnWire.addEventListener('click', () => {
+      wireMode = !wireMode;
+      btnWire.setAttribute('aria-pressed', String(wireMode));
+      clayMat.wireframe = wireMode;
+      for (const m of meshes) {
+        if (m.material) m.material.wireframe = wireMode;
+      }
+    });
+    btnReset.addEventListener('click', () => {
+      camera.position.copy(defaultPos);
+      controls.target.copy(defaultTarget);
+      controls.update();
+    });
+
+    const clock = new THREE.Clock();
+    function tick() {
+      requestAnimationFrame(tick);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      if (mixer) mixer.update(dt);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    tick();
+  </script>
+</body>
+</html>

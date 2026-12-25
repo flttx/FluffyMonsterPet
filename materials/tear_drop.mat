@@ -1,0 +1,23 @@
+material {
+    name : GlisteningTear,
+    shadingModel : lit,
+    blending : transparent,
+    parameters : [
+        { type : float, name : tearOpacity },
+        { type : float, name : time }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float shimmer = 0.88 + 0.12 * sin(materialParams.time * 5.2);
+        material.baseColor = vec4(0.86, 0.96, 1.0, clamp(materialParams.tearOpacity, 0.0, 0.86));
+        material.metallic = 0.0;
+        material.roughness = 0.02;
+        material.reflectance = 0.95;
+        material.clearCoat = 1.0;
+        material.clearCoatRoughness = 0.01;
+        material.emissive = vec4(vec3(0.18, 0.25, 0.32) * materialParams.tearOpacity * shimmer, 0.0);
+    }
+}

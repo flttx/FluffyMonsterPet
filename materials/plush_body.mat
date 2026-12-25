@@ -1,0 +1,38 @@
+material {
+    name : PlushBodyUndercoat,
+    shadingModel : cloth,
+    blending : opaque,
+    requires : [
+        uv0,
+        color
+    ],
+    parameters : [
+        { type : sampler2d, name : baseColorMap },
+        { type : sampler2d, name : furNormalMap },
+        { type : float, name : blushAmount },
+        { type : float, name : furTile }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        vec2 uv = getUV0();
+        float lenMask = getColor().g;
+        float cheekMask = getColor().b;
+
+        // Subtle micro-plush normal perturbation on furry zones
+        vec3 n = texture(materialParams_furNormalMap, uv * materialParams.furTile).xyz * 2.0 - 1.0;
+        material.normal = normalize(mix(vec3(0.0, 0.0, 1.0), n, 0.45 * lenMask));
+
+        prepareMaterial(material);
+
+        vec3 baseCol = texture(materialParams_baseColorMap, uv).rgb;
+        vec3 blushTint = vec3(1.0, 0.54, 0.60);
+        baseCol = mix(baseCol, blushTint, cheekMask * materialParams.blushAmount * 0.48);
+
+        material.baseColor = vec4(baseCol, 1.0);
+        material.roughness = mix(0.62, 0.92, lenMask);
+        material.sheenColor = mix(vec3(0.08), mix(baseCol * 0.75, vec3(0.95, 0.99, 1.0), 0.45), lenMask);
+        material.subsurfaceColor = baseCol * mix(0.12, 0.32, lenMask);
+    }
+}

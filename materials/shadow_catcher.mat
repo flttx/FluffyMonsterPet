@@ -1,0 +1,16 @@
+material {
+    name : CozyShadowCatcher,
+    shadingModel : lit,
+    blending : transparent,
+    shadowMultiplier : true,
+    parameters : [
+        { type : float, name : shadowStrength }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = vec4(0.08, 0.10, 0.14, materialParams.shadowStrength);
+    }
+}

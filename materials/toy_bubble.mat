@@ -1,0 +1,33 @@
+material {
+    name : IridescentBubble,
+    shadingModel : lit,
+    blending : transparent,
+    doubleSided : true,
+    requires : [
+        uv0
+    ],
+    parameters : [
+        { type : float, name : time },
+        { type : float, name : opacity }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 n = normalize(getWorldNormalVector());
+        vec3 v = normalize(getWorldViewVector());
+        float ndv = clamp(abs(dot(n, v)), 0.0, 1.0);
+        float fresnel = pow(1.0 - ndv, 2.3);
+        float phase = (1.0 - ndv) * 6.2831 + materialParams.time * 2.4;
+        vec3 irid = 0.62 + 0.38 * cos(phase + vec3(0.0, 2.09, 4.18));
+        vec3 col = mix(vec3(0.92, 0.98, 1.0), irid, 0.78);
+        float alpha = clamp((0.14 + 0.72 * fresnel) * materialParams.opacity, 0.0, 0.88);
+        material.baseColor = vec4(col, alpha);
+        material.roughness = 0.03;
+        material.metallic = 0.0;
+        material.clearCoat = 1.0;
+        material.clearCoatRoughness = 0.02;
+        material.emissive = vec4(irid * fresnel * 0.45 * materialParams.opacity, 0.0);
+    }
+}

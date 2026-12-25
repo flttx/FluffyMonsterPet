@@ -1,0 +1,32 @@
+{
+  "task_id": "248582bd-ee4d-4765-aaf6-6afc5c7e095e",
+  "type": "animate_rig",
+  "status": "success",
+  "input": {
+    "model_version": "v2.5-20260210",
+    "original_model_id": "ddbce651-3514-47d4-be70-45342446750b",
+    "out_format": "glb",
+    "topology": "biped",
+    "spec": "tripo"
+  },
+  "output": {
+    "model": "https://tripo-data.rg1.data.tripo3d.com/tcli_152794f557284572ac87d4f0815d7476/20261223/248582bd-ee4d-4765-aaf6-6afc5c7e095e/tripo_rigging_248582bd-ee4d-4765-aaf6-6afc5c7e095e.glb?Key-Pair-Id=K1676C64NMVM2J&Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly90cmlwby1kYXRhLnJnMS5kYXRhLnRyaXBvM2QuY29tL3RjbGlfMTUyNzk0ZjU1NzI4NDU3MmFjODdkNGYwODE1ZDc0NzYvMjAyNjEyMjMvMjQ4NTgyYmQtZWU0ZC00NzY1LWFhZjYtNmFmYzVjN2UwOTVlL3RyaXBvX3JpZ2dpbmdfMjQ4NTgyYmQtZWU0ZC00NzY1LWFhZjYtNmFmYzVjN2UwOTVlLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5ODA3MDQwMH19fV19&Signature=uh~YUa5VZBnOrg5OSeGfU1xmPc2muoiDFOGKOYJEHgeC13aPpo30H-9bf8UUDfxlEhA-kl1ZZGGqs7Bl6KvOCuJQrBM9BmX3k9geKZrgTRfiO-3i2a256NoGH1jth0egeKQFfVtS6XgBXDp1TCNea~R~LsFQ2uHtIYD6nIWzjMRLkKrvliwjfiu5YnkJh~6Kc1gwsSb85Kd9LIeePi0uleMEwZ8DHrFFlctwQ1BrTzwKZmBZQNZDrMyNiSCnYyiUopIsliLqgKtDGUtbDi5MgI4rRZtL1GdMgDjyCjaReGwvfnY-h6wQNGlz9SsPDwp58Ip-9DwXNGXW403D4ldERg__",
+    "rendered_image": "https://tripo-data.rg1.data.tripo3d.com/tcli_152794f557284572ac87d4f0815d7476/20261223/248582bd-ee4d-4765-aaf6-6afc5c7e095e/legacy_mesh.webp?Key-Pair-Id=K1676C64NMVM2J&Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly90cmlwby1kYXRhLnJnMS5kYXRhLnRyaXBvM2QuY29tL3RjbGlfMTUyNzk0ZjU1NzI4NDU3MmFjODdkNGYwODE1ZDc0NzYvMjAyNjEyMjMvMjQ4NTgyYmQtZWU0ZC00NzY1LWFhZjYtNmFmYzVjN2UwOTVlL2xlZ2FjeV9tZXNoLndlYnAiLCJDb25kaXRpb24iOnsiRGF0ZUxlc3NUaGFuIjp7IkFXUzpFcG9jaFRpbWUiOjE3OTgwNzA0MDB9fX1dfQ__&Signature=xDikn1zQ5eF8wSZci-GdXtSGQ4zp-9~7r1gquev0LhVr0ti-BnD36szfwkzAWoQvcY6Lbs1B7uXW6ZHo~cQA2HpYW7jvv-NRu2yxPb1qAg-Net5jiiMg5K8jIXLcsVoYJpqjI8xltFW0HQ-B5RCiLrkaaQiMTZZ9gsMhRcKuki2kHeDgqkZSXksynTLbIkr2j7AhInFa6pHXRiCPakZGH6GqAF8LgBUsRNYi9LbsJ48~4C0SM8VYEj9urSbbu5qB9Jid8yB2qOkZqq33jssImtCz9fFI5iRk5QA-ru59jPPxGwph5ZnKRKJEYf3Ioz7ov9gffw3~Xj-E7X~18ehgaA__"
+  },
+  "progress": 100,
+  "create_time": 1798038040,
+  "consumed_credit": 25,
+  "thumbnail": "https://tripo-data.rg1.data.tripo3d.com/tcli_152794f557284572ac87d4f0815d7476/20261223/248582bd-ee4d-4765-aaf6-6afc5c7e095e/legacy_mesh.webp?Key-Pair-Id=K1676C64NMVM2J&Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly90cmlwby1kYXRhLnJnMS5kYXRhLnRyaXBvM2QuY29tL3RjbGlfMTUyNzk0ZjU1NzI4NDU3MmFjODdkNGYwODE1ZDc0NzYvMjAyNjEyMjMvMjQ4NTgyYmQtZWU0ZC00NzY1LWFhZjYtNmFmYzVjN2UwOTVlL2xlZ2FjeV9tZXNoLndlYnAiLCJDb25kaXRpb24iOnsiRGF0ZUxlc3NUaGFuIjp7IkFXUzpFcG9jaFRpbWUiOjE3OTgwNzA0MDB9fX1dfQ__&Signature=xDikn1zQ5eF8wSZci-GdXtSGQ4zp-9~7r1gquev0LhVr0ti-BnD36szfwkzAWoQvcY6Lbs1B7uXW6ZHo~cQA2HpYW7jvv-NRu2yxPb1qAg-Net5jiiMg5K8jIXLcsVoYJpqjI8xltFW0HQ-B5RCiLrkaaQiMTZZ9gsMhRcKuki2kHeDgqkZSXksynTLbIkr2j7AhInFa6pHXRiCPakZGH6GqAF8LgBUsRNYi9LbsJ48~4C0SM8VYEj9urSbbu5qB9Jid8yB2qOkZqq33jssImtCz9fFI5iRk5QA-ru59jPPxGwph5ZnKRKJEYf3Ioz7ov9gffw3~Xj-E7X~18ehgaA__",
+  "queuing_num": -1,
+  "running_left_time": -1,
+  "result": {
+    "model": {
+      "type": "glb",
+      "url": "https://tripo-data.rg1.data.tripo3d.com/tcli_152794f557284572ac87d4f0815d7476/20261223/248582bd-ee4d-4765-aaf6-6afc5c7e095e/tripo_rigging_248582bd-ee4d-4765-aaf6-6afc5c7e095e.glb?Key-Pair-Id=K1676C64NMVM2J&Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly90cmlwby1kYXRhLnJnMS5kYXRhLnRyaXBvM2QuY29tL3RjbGlfMTUyNzk0ZjU1NzI4NDU3MmFjODdkNGYwODE1ZDc0NzYvMjAyNjEyMjMvMjQ4NTgyYmQtZWU0ZC00NzY1LWFhZjYtNmFmYzVjN2UwOTVlL3RyaXBvX3JpZ2dpbmdfMjQ4NTgyYmQtZWU0ZC00NzY1LWFhZjYtNmFmYzVjN2UwOTVlLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5ODA3MDQwMH19fV19&Signature=uh~YUa5VZBnOrg5OSeGfU1xmPc2muoiDFOGKOYJEHgeC13aPpo30H-9bf8UUDfxlEhA-kl1ZZGGqs7Bl6KvOCuJQrBM9BmX3k9geKZrgTRfiO-3i2a256NoGH1jth0egeKQFfVtS6XgBXDp1TCNea~R~LsFQ2uHtIYD6nIWzjMRLkKrvliwjfiu5YnkJh~6Kc1gwsSb85Kd9LIeePi0uleMEwZ8DHrFFlctwQ1BrTzwKZmBZQNZDrMyNiSCnYyiUopIsliLqgKtDGUtbDi5MgI4rRZtL1GdMgDjyCjaReGwvfnY-h6wQNGlz9SsPDwp58Ip-9DwXNGXW403D4ldERg__"
+    },
+    "rendered_image": {
+      "type": "webp",
+      "url": "https://tripo-data.rg1.data.tripo3d.com/tcli_152794f557284572ac87d4f0815d7476/20261223/248582bd-ee4d-4765-aaf6-6afc5c7e095e/legacy_mesh.webp?Key-Pair-Id=K1676C64NMVM2J&Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly90cmlwby1kYXRhLnJnMS5kYXRhLnRyaXBvM2QuY29tL3RjbGlfMTUyNzk0ZjU1NzI4NDU3MmFjODdkNGYwODE1ZDc0NzYvMjAyNjEyMjMvMjQ4NTgyYmQtZWU0ZC00NzY1LWFhZjYtNmFmYzVjN2UwOTVlL2xlZ2FjeV9tZXNoLndlYnAiLCJDb25kaXRpb24iOnsiRGF0ZUxlc3NUaGFuIjp7IkFXUzpFcG9jaFRpbWUiOjE3OTgwNzA0MDB9fX1dfQ__&Signature=xDikn1zQ5eF8wSZci-GdXtSGQ4zp-9~7r1gquev0LhVr0ti-BnD36szfwkzAWoQvcY6Lbs1B7uXW6ZHo~cQA2HpYW7jvv-NRu2yxPb1qAg-Net5jiiMg5K8jIXLcsVoYJpqjI8xltFW0HQ-B5RCiLrkaaQiMTZZ9gsMhRcKuki2kHeDgqkZSXksynTLbIkr2j7AhInFa6pHXRiCPakZGH6GqAF8LgBUsRNYi9LbsJ48~4C0SM8VYEj9urSbbu5qB9Jid8yB2qOkZqq33jssImtCz9fFI5iRk5QA-ru59jPPxGwph5ZnKRKJEYf3Ioz7ov9gffw3~Xj-E7X~18ehgaA__"
+    }
+  }
+}

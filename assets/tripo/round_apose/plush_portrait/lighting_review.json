@@ -1,0 +1,570 @@
+{
+  "skill": "scenario-blender-lighting-rendering",
+  "source": "https://github.com/scenario-labs/skills/tree/208936255772598e9e64f83a5f6873ea882c474f/skills/dcc/blender/scenario-blender-lighting-rendering",
+  "region": "Face crop ellipse centered at (0.5,0.51), radii (0.40,0.47). Fur percentiles exclude eyes and central mouth, based on fixed image coordinates.",
+  "before": {
+    "size": [
+      1050,
+      730
+    ],
+    "zones_pct": [
+      3.2,
+      1.2,
+      1.5,
+      4.0,
+      9.5,
+      23.4,
+      27.4,
+      21.2,
+      8.6,
+      0.0
+    ],
+    "crush_pct": 0.03,
+    "clip_pct": 0.0,
+    "mean_luma": 0.601,
+    "value_range": [
+      0.027,
+      0.861
+    ],
+    "bands": {
+      "centers": [
+        0.10499999672174454,
+        0.4690000116825104,
+        0.625,
+        0.7720000147819519
+      ],
+      "shares": [
+        0.056,
+        0.246,
+        0.397,
+        0.3
+      ],
+      "min_gap": 0.147,
+      "used": 4
+    },
+    "focus": {
+      "peak_xy": [
+        0.697,
+        0.371
+      ],
+      "peak_on_subject": true,
+      "top2pct_on_subject": 1.0,
+      "concentration": 1.45
+    },
+    "squint": {
+      "max_cell_rc": [
+        3,
+        5
+      ],
+      "left_weight": 0.489,
+      "top_weight": 0.55,
+      "edge_weight": 0.371,
+      "subject_cell_rc": [
+        4,
+        8
+      ],
+      "max_on_subject": false
+    },
+    "vignette_ratio": 1.188,
+    "hue": {
+      "saturated_pct": 70.5,
+      "clusters": [
+        {
+          "hue": 179.0,
+          "area_pct": 51.9,
+          "mean_sat": 0.255
+        },
+        {
+          "hue": 14.0,
+          "area_pct": 18.0,
+          "mean_sat": 0.396
+        }
+      ]
+    },
+    "subject": {
+      "area_pct": 59.1,
+      "internal_range": 0.414,
+      "internal_ratio": 2.17,
+      "median": 0.616,
+      "bg_median": 0.643,
+      "ring_median": 0.676,
+      "minus_bg": -0.027,
+      "minus_ring": -0.06,
+      "edge_contrast_median": 0.014,
+      "edge_merge_pct": 92.9,
+      "band": 2,
+      "ring_band": 2,
+      "mean_sat": 0.249,
+      "bg_mean_sat": 0.221
+    },
+    "thirds": {
+      "subject_xy": [
+        0.5,
+        0.51
+      ],
+      "distance": 0.229
+    },
+    "fur_p10_p90": [
+      0.48460158705711365,
+      0.7492047548294067
+    ],
+    "fur_range": 0.2646,
+    "checks": [
+      "subject vs surrounding value only -0.060 (< 0.1): separation missing, check desaturated (Andy)",
+      "silhouette merges with the background on 92.9% of the outline",
+      "subject lit flat: its 90th/10th percentile values differ only x2.17 (no light-to-shadow gradient, Andy/Andrew; check for a frontal key)",
+      "subject and its surroundings fall in the same value band",
+      "frame edges brighter than the center (ratio 1.188): the eye drifts out"
+    ]
+  },
+  "after": {
+    "size": [
+      1050,
+      730
+    ],
+    "zones_pct": [
+      3.7,
+      1.5,
+      5.8,
+      11.6,
+      14.6,
+      14.5,
+      16.0,
+      19.3,
+      12.8,
+      0.1
+    ],
+    "crush_pct": 0.25,
+    "clip_pct": 0.0,
+    "mean_luma": 0.562,
+    "value_range": [
+      0.024,
+      0.859
+    ],
+    "linear_max": 3.034,
+    "over1_pct": 15.51,
+    "bands": {
+      "centers": [
+        0.0860000029206276,
+        0.36800000071525574,
+        0.5720000267028809,
+        0.7699999809265137
+      ],
+      "shares": [
+        0.06,
+        0.268,
+        0.298,
+        0.374
+      ],
+      "min_gap": 0.199,
+      "used": 4
+    },
+    "focus": {
+      "peak_xy": [
+        0.696,
+        0.37
+      ],
+      "peak_on_subject": true,
+      "top2pct_on_subject": 1.0,
+      "concentration": 1.45
+    },
+    "squint": {
+      "max_cell_rc": [
+        3,
+        5
+      ],
+      "left_weight": 0.495,
+      "top_weight": 0.532,
+      "edge_weight": 0.405,
+      "subject_cell_rc": [
+        4,
+        8
+      ],
+      "max_on_subject": false
+    },
+    "vignette_ratio": 1.145,
+    "hue": {
+      "saturated_pct": 71.0,
+      "clusters": [
+        {
+          "hue": 178.0,
+          "area_pct": 51.2,
+          "mean_sat": 0.302
+        },
+        {
+          "hue": 15.0,
+          "area_pct": 19.0,
+          "mean_sat": 0.42
+        }
+      ]
+    },
+    "subject": {
+      "area_pct": 59.1,
+      "internal_range": 0.521,
+      "internal_ratio": 2.87,
+      "median": 0.573,
+      "bg_median": 0.615,
+      "ring_median": 0.59,
+      "minus_bg": -0.042,
+      "minus_ring": -0.017,
+      "edge_contrast_median": 0.012,
+      "edge_merge_pct": 91.0,
+      "band": 2,
+      "ring_band": 2,
+      "mean_sat": 0.277,
+      "bg_mean_sat": 0.258
+    },
+    "thirds": {
+      "subject_xy": [
+        0.5,
+        0.51
+      ],
+      "distance": 0.229
+    },
+    "fur_p10_p90": [
+      0.3840455114841461,
+      0.7903710007667542
+    ],
+    "fur_range": 0.4063,
+    "checks": [
+      "subject vs surrounding value only -0.017 (< 0.1): separation missing, check desaturated (Andy)",
+      "silhouette merges with the background on 91.0% of the outline",
+      "subject and its surroundings fall in the same value band",
+      "frame edges brighter than the center (ratio 1.145): the eye drifts out"
+    ]
+  },
+  "lights_before": {
+    "lights": [
+      {
+        "name": "Key",
+        "type": "AREA",
+        "azimuth": 53.7,
+        "elevation": 34.2,
+        "distance": 1.919,
+        "off_camera_axis": 60.4,
+        "angular_size_deg": 32.26,
+        "source_m": 1.55,
+        "level": 1.54,
+        "kelvin": null,
+        "rgb": [
+          1.0,
+          0.953,
+          0.92
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Fill",
+        "type": "AREA",
+        "azimuth": -51.8,
+        "elevation": 11.0,
+        "distance": 1.879,
+        "off_camera_axis": 52.6,
+        "angular_size_deg": 40.33,
+        "source_m": 1.38,
+        "level": 0.631,
+        "kelvin": null,
+        "rgb": [
+          0.82,
+          0.921,
+          1.0
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Rim",
+        "type": "AREA",
+        "azimuth": -133.8,
+        "elevation": 33.8,
+        "distance": 1.2,
+        "off_camera_axis": 124.8,
+        "angular_size_deg": 23.54,
+        "source_m": 0.91,
+        "level": 5.556,
+        "kelvin": null,
+        "rgb": [
+          0.94,
+          0.982,
+          1.0
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Warm edge",
+        "type": "AREA",
+        "azimuth": 125.3,
+        "elevation": 37.8,
+        "distance": 1.334,
+        "off_camera_axis": 116.9,
+        "angular_size_deg": 26.57,
+        "source_m": 1.1,
+        "level": 3.869,
+        "kelvin": null,
+        "rgb": [
+          1.0,
+          0.925,
+          0.785
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Skylight",
+        "type": "AREA",
+        "azimuth": 180.0,
+        "elevation": 81.7,
+        "distance": 1.585,
+        "off_camera_axis": 98.0,
+        "angular_size_deg": 30.36,
+        "source_m": 0.86,
+        "level": 1.815,
+        "kelvin": null,
+        "rgb": [
+          1.0,
+          0.97,
+          0.908
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Low return",
+        "type": "AREA",
+        "azimuth": -4.7,
+        "elevation": -23.2,
+        "distance": 1.07,
+        "off_camera_axis": 24.0,
+        "angular_size_deg": 69.33,
+        "source_m": 1.48,
+        "level": 0.487,
+        "kelvin": null,
+        "rgb": [
+          1.0,
+          0.914,
+          0.782
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Window",
+        "type": "AREA",
+        "azimuth": 41.2,
+        "elevation": 36.3,
+        "distance": 1.583,
+        "off_camera_axis": 52.4,
+        "angular_size_deg": 21.11,
+        "source_m": 0.83,
+        "level": 1.051,
+        "kelvin": null,
+        "rgb": [
+          1.0,
+          0.96,
+          0.91
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Bounce",
+        "type": "AREA",
+        "azimuth": -52.2,
+        "elevation": 30.8,
+        "distance": 1.519,
+        "off_camera_axis": 58.0,
+        "angular_size_deg": 19.06,
+        "source_m": 0.7,
+        "level": 0.505,
+        "kelvin": null,
+        "rgb": [
+          0.76,
+          0.84,
+          1.0
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      }
+    ],
+    "flags": []
+  },
+  "lights_after": {
+    "lights": [
+      {
+        "name": "Key",
+        "type": "AREA",
+        "azimuth": 44.0,
+        "elevation": 50.0,
+        "distance": 1.44,
+        "off_camera_axis": 62.1,
+        "angular_size_deg": 29.94,
+        "source_m": 0.94,
+        "level": 2.492,
+        "kelvin": null,
+        "rgb": [
+          1.0,
+          0.953,
+          0.92
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Fill",
+        "type": "AREA",
+        "azimuth": -51.8,
+        "elevation": 11.0,
+        "distance": 1.879,
+        "off_camera_axis": 52.6,
+        "angular_size_deg": 40.33,
+        "source_m": 1.38,
+        "level": 0.23,
+        "kelvin": null,
+        "rgb": [
+          0.82,
+          0.921,
+          1.0
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Rim",
+        "type": "AREA",
+        "azimuth": -133.8,
+        "elevation": 33.8,
+        "distance": 1.2,
+        "off_camera_axis": 124.8,
+        "angular_size_deg": 23.54,
+        "source_m": 0.91,
+        "level": 4.782,
+        "kelvin": null,
+        "rgb": [
+          0.94,
+          0.982,
+          1.0
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Warm edge",
+        "type": "AREA",
+        "azimuth": 125.3,
+        "elevation": 37.8,
+        "distance": 1.334,
+        "off_camera_axis": 116.9,
+        "angular_size_deg": 26.57,
+        "source_m": 1.1,
+        "level": 2.788,
+        "kelvin": null,
+        "rgb": [
+          1.0,
+          0.925,
+          0.785
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Skylight",
+        "type": "AREA",
+        "azimuth": 180.0,
+        "elevation": 81.7,
+        "distance": 1.585,
+        "off_camera_axis": 98.0,
+        "angular_size_deg": 30.36,
+        "source_m": 0.86,
+        "level": 0.161,
+        "kelvin": null,
+        "rgb": [
+          1.0,
+          0.97,
+          0.908
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Low return",
+        "type": "AREA",
+        "azimuth": -4.7,
+        "elevation": -23.2,
+        "distance": 1.07,
+        "off_camera_axis": 24.0,
+        "angular_size_deg": 69.33,
+        "source_m": 1.48,
+        "level": 0.155,
+        "kelvin": null,
+        "rgb": [
+          1.0,
+          0.914,
+          0.782
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Window",
+        "type": "AREA",
+        "azimuth": 41.2,
+        "elevation": 36.3,
+        "distance": 1.583,
+        "off_camera_axis": 52.4,
+        "angular_size_deg": 25.28,
+        "source_m": 1.0,
+        "level": 1.051,
+        "kelvin": null,
+        "rgb": [
+          1.0,
+          0.96,
+          0.91
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      },
+      {
+        "name": "Bounce",
+        "type": "AREA",
+        "azimuth": -52.2,
+        "elevation": 30.8,
+        "distance": 1.519,
+        "off_camera_axis": 58.0,
+        "angular_size_deg": 23.07,
+        "source_m": 0.92,
+        "level": 0.505,
+        "kelvin": null,
+        "rgb": [
+          0.76,
+          0.84,
+          1.0
+        ],
+        "jitter": false,
+        "diffuse": 1.0
+      }
+    ],
+    "flags": []
+  },
+  "color_audit": [],
+  "gesture": [
+    {
+      "path": "portrait.png",
+      "luma": 0.689,
+      "hue": 41.0,
+      "z_luma": 1.0,
+      "stops_from_median": 0.0,
+      "outlier": false
+    },
+    {
+      "path": "wave.png",
+      "luma": 0.689,
+      "hue": 41.0,
+      "z_luma": -1.0,
+      "stops_from_median": -0.0,
+      "outlier": false
+    }
+  ],
+  "interpretation": "The ellipse measures interior facial contrast, not a character silhouette. Outline/ring warnings are not applicable to this close crop because pixels outside the ellipse are also on the face. Check background and edge separation on the full portrait. Display-referred luminance percentiles describe tone, not geometry."
+}

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小怪兽 · 面部调整前的圆顶版</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5ef;color:#213d3e;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}main{max-width:1440px;margin:auto;padding:32px 3.5%}header,nav,.row,footer{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+h1,h2,p,figure{margin:0}h1{font-size:30px;letter-spacing:.02em}h2{font-size:20px}small,footer{color:#577070;font-size:13px}b{font-weight:650}
+nav{gap:10px}button{cursor:pointer;font:inherit;border:none;border-radius:7px;padding:6px 14px;color:#476565;background:transparent}button:hover{background:#e3e9e1}button[aria-pressed=true]{background:#235852;color:white}nav div{background:#eaeae1;border-radius:9px;padding:3px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:20px 0}
+figure{position:relative;border-radius:14px;overflow:hidden;background:#e3d3bd}figure svg{display:block;width:100%}figcaption{position:absolute;top:12px;left:12px;background:#213836dc;color:white;font-size:14px;padding:4px 11px;border-radius:7px}
+article{padding:15px 18px;background:#fffefa;border-radius:12px;border:1px solid #e5e3d9}
+article p{font-size:14px;color:#455f60;margin-top:6px}
+.row strong{font-size:19px;letter-spacing:.025em;font-variant-numeric:tabular-nums;color:#186c67}
+.row b{font-size:16px}footer{border-top:1px solid #dadbd2;padding-top:12px}
+section{margin-top:34px}section p{margin:6px 0;color:#455f60}details{margin-top:20px}summary{cursor:pointer;font-weight:600}details img{display:block;max-width:100%;margin:14px auto}#gray{border:1px solid #aebfb5}#overlay{accent-color:#235852}label{cursor:pointer}
+@media(max-width:900px){.grid{gap:8px}.notes{grid-template-columns:1fr}figcaption{font-size:11px;top:6px;left:6px;padding:2px 5px}nav{font-size:14px}button{padding:6px 9px}}
+@media(max-width:620px){main{padding:18px 12px}h1{font-size:23px}.images{display:flex;overflow:auto;scroll-snap-type:x mandatory}.images figure{min-width:76vw;scroll-snap-align:center}header,nav{gap:8px}.grid{margin:12px 0}}
+</style>
+<main>
+<div id="board">
+<header>
+<div><h1>小怪兽 · 面部调整前的圆顶版</h1><small>正面站姿　/　按角尖至脚底等高排列　/　保留圆顶短绒</small></div>
+<nav><div id="views"><button aria-pressed="true">全身</button><button aria-pressed="false">五官</button><button aria-pressed="false">腹部与手脚</button></div>
+<button id="gray" aria-pressed="false">查看灰模</button><label><input type="checkbox" checked id="overlay"> 测量线</label></nav>
+</header>
+<div class="grid images"></div>
+<div class="grid notes">
+<article><div class="row"><b>双眼中心距</b><strong>173 → 209 px</strong></div><p>单眼宽度都在 80 px 左右。先内收眼窝与眼球，眉弓跟随，保留眼睛大小和鼻口中线。</p></article>
+<article><div class="row"><b>腹斑中段</b><strong>288 → 301 → 332 px</strong></div><p>无毛版的中段宽度已经接近参考。毛发向外铺开后，浅色区域变宽，腰侧的青色留白变少。</p></article>
+<article><div class="row"><b>腹斑下段</b><strong>166 → 199 → 263 px</strong></div><p>参考图在脚背上方收成水滴形。先收窄底色下缘，再让这一带的毛束向下、向中间汇拢。</p></article>
+</div>
+<footer><span>数据为参考图、无毛底色、完整毛绒的近似像素值。灰模与毛绒版眼距相同。</span><span>原图 1024 × 1024　·　角尖至脚底约 848 / 853 px</span></footer>
+</div>
+<section>
+<h2>当时的调整建议</h2><p><a href="../face/comparison.png">查看调整后的灰模对照</a></p>
+<p><b>① 脸部</b>　眼睛之间的空白偏多，腮红也偏外。口鼻两侧有完整的椭圆边界，建议把根部融入脸颊，压低眉毛的凸起。</p>
+<p><b>② 耳朵与角</b>　参考的耳根有一道向上翻卷的弧，角尖也更向内勾。当前耳窝已有深度，优先改上耳缘和耳根的连接。</p>
+<p><b>③ 手脚</b>　指尖和脚趾像一排圆珠。让手腕略微内扣，指根藏进掌部，脚趾压扁并加宽接地面。</p>
+<p><b>④ 毛发与光影</b>　耳缘的毛呈放射状，嘴边露出光滑底面。让耳毛沿轮廓倒伏，补口鼻短绒，减轻眼窝黑圈和脚下的深色阴影。</p>
+<details><summary>查看另三个动作与正面站姿</summary>
+<p>探头时参考角色坐着，当前角色站着。招手时掌心朝向不够正，肉垫被挡住。难过时眉头上提不够，泪滴偏白，脚掌分得较开。</p>
+<img src="../../../blender/versions/before_face/web_poses.png" alt="参考图与圆顶版的四组姿势对照" loading="lazy"></details>
+<details><summary>测量方法与边界</summary><p>按鼻尖横向居中，按最高角尖和脚底对齐，不改变横纵比。眼距按可见眼眶左右边界的中点估算。腹斑分别取参考图第 730、850 行，模型第 735、855 行，在上下各 6 行范围内取过半像素红通道比蓝通道高 16 以上的中央连续区域，忽略少于 6 像素的间断。光照与毛尖都会影响分界，数值只用于比较画面。灰模沿用同一个动作和相机，替换为统一的哑光材质，因此隐藏了腹斑测量线。圆顶是保留的设计差异。</p></details>
+</section>
+</main>
+<script>
+const layers=[
+ {src:'../../ref_plush_target.png',name:'参考图',cx:545,h:848,marks:[[454,627,384,173],[402,689,730,288],[464,629,850,166]]},
+ {src:'base.png',name:'无毛底色',cx:522,h:853,marks:[[417,626,390,209],[363,663,735,301],[414,612,855,199]]},
+ {src:'final.png',name:'完整毛绒',cx:522,h:853,marks:[[417,626,390,209],[348,679,735,332],[383,645,855,263]]}
+];
+let mode=0,clay=false;
+const overlay=document.querySelector('#overlay'),gray=document.querySelector('#gray'),buttons=[...document.querySelectorAll('#views button')];
+function draw(){
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));
+ gray.setAttribute('aria-pressed',clay);
+ gray.textContent=clay?'恢复底色':'查看灰模';
+ document.querySelector('.images').innerHTML=layers.map(({src,name,cx,h,marks},i)=>{
+ const neutral=clay&&i===1;
+ const [top,side]=[[58,954],[174,506],[315,700]][mode];
+ const scale=side/1000;
+ const lines=marks.map(([x,r,y,w],k)=>{
+ if(!overlay.checked||(neutral&&k)||(mode===1&&k)||(mode===2&&!k))return '';
+ const mid=(x+r)/2,t=14*scale,dy=k?0:-71*scale;
+ const d='M'+x+' '+(y+dy)+' H'+r+' M'+x+' '+(y+dy-t)+' V'+(y+t)+' M'+r+' '+(y+dy-t)+' V'+(y+t);
+ return '<g transform="translate(0 0)"><path d="'+d+'" stroke="#143539" stroke-width="'+6*scale+'"/><path d="'+d+'" stroke="#fff9db" stroke-width="'+2.6*scale+'"/><g transform="translate('+mid+' '+(y+dy-26*scale)+') scale('+scale+')"><rect x="-44" y="-23" width="88" height="43" rx="9" fill="#153638"/><text y="8" font-size="31" font-weight="600" fill="#fffceb" text-anchor="middle">'+w+'</text></g></g>'
+ }).join('');
+ const v=side*h/848;
+ return '<figure><svg viewBox="'+[cx-v/2,105+(top-105)*h/848,v,v].join(' ')+'"><image href="'+(neutral?'gray.png':src)+'" width="1024" height="1024"/>'+lines+'</svg><figcaption>'+(neutral?'灰模':name)+'</figcaption></figure>';
+ }).join('');
+}
+buttons.forEach((b,i)=>b.onclick=()=>{mode=i;draw()});gray.onclick=()=>{clay=!clay;draw()};overlay.onchange=draw;draw();
+</script>
+</html>

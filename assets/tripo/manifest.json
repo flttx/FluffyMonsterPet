@@ -1,0 +1,23 @@
+{
+  "monster_v1_jellycat": {
+    "task_id": "996cb7d4-0cc8-4fe8-9474-7aab3b67b845",
+    "status": "success",
+    "glb_path": "/Users/jupiter-mac/.gemini/antigravity/scratch/FluffyMonsterPet/assets/tripo/monster_v1_jellycat.glb",
+    "glb_size_kb": 32680.2,
+    "preview_path": "/Users/jupiter-mac/.gemini/antigravity/scratch/FluffyMonsterPet/assets/tripo/monster_v1_jellycat_preview.webp"
+  },
+  "monster_v2_pixar_fluffy": {
+    "task_id": "bf984e55-6591-4abc-836c-f2f61239d1cb",
+    "status": "success",
+    "glb_path": "/Users/jupiter-mac/.gemini/antigravity/scratch/FluffyMonsterPet/assets/tripo/monster_v2_pixar_fluffy.glb",
+    "glb_size_kb": 32205.9,
+    "preview_path": "/Users/jupiter-mac/.gemini/antigravity/scratch/FluffyMonsterPet/assets/tripo/monster_v2_pixar_fluffy_preview.webp"
+  },
+  "monster_v3_chibi_plush": {
+    "task_id": "290a00e3-2069-4941-b5ab-9dc5473d9d8c",
+    "status": "success",
+    "glb_path": "/Users/jupiter-mac/.gemini/antigravity/scratch/FluffyMonsterPet/assets/tripo/monster_v3_chibi_plush.glb",
+    "glb_size_kb": 33055.3,
+    "preview_path": "/Users/jupiter-mac/.gemini/antigravity/scratch/FluffyMonsterPet/assets/tripo/monster_v3_chibi_plush_preview.webp"
+  }
+}
