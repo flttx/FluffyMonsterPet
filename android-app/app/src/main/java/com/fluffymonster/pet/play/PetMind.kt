@@ -103,7 +103,7 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
 
     fun tick(dt: Float, touching: Boolean) {
         quiet = if (touching) 0f else quiet + dt
-        calm *= exp(-dt / if (touching) 14f else 5f)
+        calm *= exp(-dt / if (touching) 30f else 5f)
         arousal *= exp(-dt / 3.2f)
         joy += (0.55f - joy) * (1f - exp(-dt / 45f))
         save = save.copy(fullness = (save.fullness - dt * 0.00035f).coerceAtLeast(0.12f))

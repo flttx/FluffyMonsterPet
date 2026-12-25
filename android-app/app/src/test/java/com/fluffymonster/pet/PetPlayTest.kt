@@ -76,6 +76,14 @@ class PetPlayTest {
     }
 
     @Test
+    fun slowRubbingIsPettingNotScratching() {
+        touch.down(0, 400f, 500f, 0L)
+        for (i in 1..120) touch.move(0, 400f + (if ((i / 20) % 2 == 0) i % 20 else 20 - i % 20) * 8f, 500f, i * 16L)
+        assertTrue("stroke" in log.events)
+        assertFalse("scratch" in log.events)
+    }
+
+    @Test
     fun oneFingerOnEachSideHugs() {
         touch.down(0, 300f, 500f, 0L)
         touch.down(1, 700f, 500f, 30L)

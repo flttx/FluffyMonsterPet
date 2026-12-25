@@ -119,7 +119,7 @@ class TouchController(
     private fun trackScratch(f: Finger, hit: TouchHit, dx: Float, dy: Float, now: Long) {
         val dot = f.runX * dx + f.runY * dy
         if (dot < 0f && hypot(f.runX, f.runY) > 0.012f) {
-            f.reversals = if (now - f.reversalAt < 420L) f.reversals + 1 else 1
+            f.reversals = if (now - f.reversalAt < SCRATCH_MS) f.reversals + 1 else 1
             f.reversalAt = now
             f.runX = dx; f.runY = dy
             if (f.reversals >= 3) {
@@ -198,5 +198,8 @@ class TouchController(
         private const val HOLD_SLOP = 0.030f
         private const val TAP_MS = 260L
         private const val HOLD_MS = 420L
+
+        /** Longest gap between direction changes that still tickles; slower rubbing is petting. */
+        private const val SCRATCH_MS = 230L
     }
 }
