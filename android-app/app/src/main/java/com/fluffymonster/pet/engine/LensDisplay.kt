@@ -54,8 +54,6 @@ class Lightfield(private val engine: Engine, scene: Scene, private val weave: Ma
     private val sheetEntity = EntityManager.get().create()
     private val sheetView = plainView(sheet, engine.createCamera(sheetEntity))
 
-    private var turn = 0
-    private var fresh = 3
 
     init {
         weave.setParameter("eyes", color, TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE))
@@ -94,14 +92,8 @@ class Lightfield(private val engine: Engine, scene: Scene, private val weave: Ma
     }
 
     fun render(renderer: Renderer) {
-        // The GPU can afford about two pictures per frame, so the eyes take turns, never two neighbours at once.
-        if (fresh > 0) {
-            fresh--
-            for (e in eyes) renderer.render(e.view)
-        } else repeat(PER_FRAME) {
-            renderer.render(eyes[turn].view)
-            turn = (turn + 3) % EYES
-        }
+        // Every eye must show the same instant: pictures from different frames turn motion into ghosts.
+        for (e in eyes) renderer.render(e.view)
         renderer.render(sheetView)
     }
 
@@ -128,7 +120,6 @@ class Lightfield(private val engine: Engine, scene: Scene, private val weave: Ma
         const val SHELLS = 4
         const val FUR_TILE = 9f
         const val FUR_SHADE = 0.3f
-        private const val PER_FRAME = 2
         private const val STEP = 0.074f
         private const val REST_DISTANCE = 4.47f
     }
