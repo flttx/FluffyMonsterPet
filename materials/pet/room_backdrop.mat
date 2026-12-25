@@ -1,0 +1,32 @@
+material {
+    name : RoomBackdrop,
+    shadingModel : unlit,
+    flipUV : false,
+    vertexDomain : device,
+    depthWrite : false,
+    depthCulling : false,
+    culling : none,
+    requires : [ uv0 ],
+    parameters : [
+        { type : float3, name : topColor },
+        { type : float3, name : midColor },
+        { type : float3, name : bottomColor },
+        { type : float, name : glow }
+    ]
+}
+
+fragment {
+    vec3 encode(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(0.4545)); }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec2 uv = getUV0();
+        vec3 col = mix(materialParams.bottomColor, materialParams.midColor, smoothstep(0.0, 0.30, uv.y));
+        col = mix(col, materialParams.topColor, smoothstep(0.26, 1.10, uv.y));
+        vec2 c = (uv - vec2(0.5, 0.47)) * vec2(0.8, 1.0);
+        col += vec3(0.115, 0.098, 0.072) * materialParams.glow * exp(-4.8 * dot(c, c));
+        // Triangular dither: removes 8-bit banding on the panel.
+        float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        material.baseColor = vec4(encode(col) + (n - 0.5) * 0.006, 1.0);
+    }
+}

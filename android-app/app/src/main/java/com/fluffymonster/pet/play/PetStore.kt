@@ -1,0 +1,33 @@
+package com.fluffymonster.pet.play
+
+import android.content.Context
+import kotlin.random.Random
+
+class PetStore(context: Context) {
+    private val p = context.getSharedPreferences("fluffy_pet_v2", Context.MODE_PRIVATE)
+
+    var muted: Boolean
+        get() = p.getBoolean("muted", false)
+        set(v) = p.edit().putBoolean("muted", v).apply()
+    var scene: Int
+        get() = p.getInt("scene", 0)
+        set(v) = p.edit().putInt("scene", v).apply()
+    var hintsSeen: Int
+        get() = p.getInt("hints", 0)
+        set(v) = p.edit().putInt("hints", v).apply()
+
+    fun load(): PetSave {
+        val seed = p.getInt("seed", 0).takeIf { it != 0 } ?: Random.nextInt(1, Int.MAX_VALUE).also { p.edit().putInt("seed", it).apply() }
+        return PetSave(
+            seed, p.getFloat("bond", 0f), p.getFloat("fullness", 0.6f), p.getLong("lastSeen", 0L), p.getLong("day", 0L),
+            p.getInt("days", 0), p.getInt("wishes", 0), p.getBoolean("love", false), p.getBoolean("tickle", false),
+            p.getBoolean("treat", false), p.getInt("rally", 0), p.getInt("pop", 0), p.getInt("naps", 0), p.getInt("hugs", 0), p.getInt("treats", 0)
+        )
+    }
+
+    fun store(s: PetSave) = p.edit()
+        .putFloat("bond", s.bond).putFloat("fullness", s.fullness).putLong("lastSeen", s.lastSeen).putLong("day", s.day)
+        .putInt("days", s.daysTogether).putInt("wishes", s.wishesToday).putBoolean("love", s.foundLove).putBoolean("tickle", s.foundTickle)
+        .putBoolean("treat", s.foundTreat).putInt("rally", s.bestRally).putInt("pop", s.bestPop).putInt("naps", s.naps)
+        .putInt("hugs", s.hugs).putInt("treats", s.treats).apply()
+}

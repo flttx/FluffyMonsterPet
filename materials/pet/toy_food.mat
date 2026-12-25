@@ -1,0 +1,29 @@
+material {
+    name : ToyFood,
+    shadingModel : unlit,
+    blending : opaque,
+    requires : [ tangents ],
+    parameters : [
+        { type : float3, name : moodTint },
+        { type : float3, name : tint },
+        { type : float, name : gloss }
+    ]
+}
+
+fragment {
+    vec3 encode(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(0.4545)); }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 N = normalize(getWorldGeometricNormalVector());
+        vec3 V = getWorldViewVector();
+        const vec3 L = vec3(0.4484, 0.7672, 0.4583);
+        float key = clamp((dot(N, L) + 0.35) / 1.35, 0.0, 1.0);
+        float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
+        vec3 R = reflect(-V, N);
+        float spec = pow(max(0.0, dot(R, vec3(0.4695, 0.5394, 0.6992))), 36.0);
+        vec3 col = materialParams.tint * (vec3(0.26, 0.25, 0.27) + vec3(0.98, 0.93, 0.88) * key)
+            + mix(materialParams.tint, vec3(1.0), 0.4) * rim * 0.35 + vec3(0.9) * spec * materialParams.gloss;
+        material.baseColor = vec4(encode(col * materialParams.moodTint), 1.0);
+    }
+}

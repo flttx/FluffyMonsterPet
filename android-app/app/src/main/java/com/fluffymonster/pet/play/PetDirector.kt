@@ -1,0 +1,911 @@
+package com.fluffymonster.pet.play
+
+import com.fluffymonster.pet.audio.PetVoice
+import com.fluffymonster.pet.audio.Sound
+import com.fluffymonster.pet.engine.Clip
+import com.fluffymonster.pet.engine.PetStage
+import com.fluffymonster.pet.engine.Toy
+import com.fluffymonster.pet.touch.BodyPart
+import com.fluffymonster.pet.touch.TouchController
+import com.fluffymonster.pet.touch.TouchHit
+import com.fluffymonster.pet.touch.TouchListener
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+enum class Spark { HEART, STAR, NOTE, CRUMB, SLEEP, PUFF, RING }
+
+data class PetUi(
+    val mood: Mood = Mood.HAPPY,
+    val level: Int = 1,
+    val progress: Float = 0f,
+    val wish: Wish? = null,
+    val rally: Int = 0,
+    val combo: Int = 0,
+    val save: PetSave = PetSave(1),
+    val scene: Int = 0
+)
+
+class SceneLook(
+    val zh: String, val level: Int, val top: FloatArray, val mid: FloatArray, val bottom: FloatArray,
+    val tint: FloatArray, val glow: Float, val dark: Boolean = false
+)
+
+/** Decides how the pet answers. Reads the mind, listens to touch, writes intent into the rig and the stage. */
+class PetDirector(
+    private val stage: PetStage,
+    private val mind: PetMind,
+    private val voice: PetVoice,
+    private val spark: (Spark, Float, Float, Int) -> Unit,
+    private val toast: (String) -> Unit,
+    private val onUi: (PetUi) -> Unit
+) : TouchListener {
+    companion object {
+        const val TOY_Z = 0.36f
+        val SCENES = listOf(
+            SceneLook("午后", 1, floatArrayOf(0.455f, 0.315f, 0.195f), floatArrayOf(0.79f, 0.635f, 0.47f), floatArrayOf(0.805f, 0.655f, 0.495f), floatArrayOf(1f, 1f, 1f), 1f),
+            SceneLook("晨露", 2, floatArrayOf(0.25f, 0.44f, 0.42f), floatArrayOf(0.58f, 0.75f, 0.66f), floatArrayOf(0.74f, 0.80f, 0.68f), floatArrayOf(0.98f, 1.02f, 1.0f), 0.9f),
+            SceneLook("晚霞", 3, floatArrayOf(0.30f, 0.13f, 0.24f), floatArrayOf(0.80f, 0.36f, 0.27f), floatArrayOf(0.78f, 0.45f, 0.32f), floatArrayOf(1.05f, 0.93f, 0.90f), 1.1f),
+            SceneLook("星夜", 4, floatArrayOf(0.022f, 0.030f, 0.075f), floatArrayOf(0.075f, 0.085f, 0.18f), floatArrayOf(0.13f, 0.12f, 0.20f), floatArrayOf(0.66f, 0.72f, 0.92f), 0.5f, true)
+        )
+    }
+
+    val touch = TouchController(stage::pick, this)
+    private val rig get() = stage.rig
+
+    private class Contact(val slot: Int, var hit: TouchHit, var smoothX: Float = 0f, var smoothY: Float = 0f, var speed: Float = 0f) {
+        var ix = hit.x; var iy = hit.y; var iz = hit.z
+        var held = false
+    }
+
+    private enum class Grip { BALL, FOOD, POP }
+
+    private val contacts = LinkedHashMap<Int, Contact>()
+    private val grips = HashMap<Int, Grip>()
+    private val ball = RallyBall()
+    private val gripV = FloatArray(2)
+    private val p = FloatArray(3)
+    private val s = FloatArray(2)
+
+    private var treat: Treat? = null
+    private var foodHeld = false
+    private var foodVy = 0f
+    private var foodAge = 0f
+    private var foodNear = 0f
+    private var eating = 0f
+
+    private class Drift(val toy: Toy) { var vx = 0f; var vy = 0f; var vz = 0f; var age = 0f; var life = 6f; var phase = 0f; var size = 0.05f }
+
+    private val bubbles = stage.bubbles.map(::Drift)
+    private val crumbs = stage.crumbs.map(::Drift)
+    var blowing = false
+    private var blowClock = 0f
+    private var combo = 0
+    private var comboClock = 0f
+
+    private var now = 0L
+    private var t = 0f
+    private var idleIn = 6f
+    private var sulk = 0f
+    private var sulkSide = 1f
+    private var glance = 0f
+    private var glanceX = 0f
+    private var glanceY = 0f
+    private var strokeClock = 0f
+    private var strokeFeel = Feel.NICE
+    private var strokePart: BodyPart? = null
+    private var pawHeld = 0f
+    private var eyesHeld = false
+    private var hugTime = 0f
+    private var giggleIn = 0f
+    private var gustIn = 7f
+    private var gust = 0f
+    private var orbitRest = 0f
+    private var snoreIn = 0f
+    private var sparkIn = 0f
+    private var nosePokes = 0
+    private var flush = 0f
+    private var introStep = -1
+    private var lastUi: PetUi? = null
+    private var uiClock = 0f
+    private var saidLove = mind.save.foundLove
+    private var saidTickle = mind.save.foundTickle
+    private var saidTreat = mind.save.foundTreat
+    private var lastLevel = mind.level
+    var tiltX = 0f
+    var tiltY = 0f
+    var scene = 0
+        set(v) {
+            field = v.coerceIn(0, SCENES.size - 1)
+        }
+
+    init {
+        snapScene()
+    }
+
+    fun snapScene() = blendScene(1f)
+
+    fun update(dt: Float, nowMs: Long) {
+        now = nowMs
+        t += dt
+        touch.tick(nowMs)
+        mind.tick(dt, contacts.isNotEmpty())
+        intro()
+        fingers(dt)
+        idle(dt)
+        toys(dt)
+        express(dt)
+        ambience(dt)
+        announce()
+        publish(dt)
+        stage.update(dt)
+    }
+
+    private fun intro() {
+        if (!rig.introPlaying) return
+        val step = when {
+            rig.clipTime < 0.45f -> -1
+            rig.clipTime < 2.3f -> 0
+            rig.clipTime < 4.75f -> 1 + ((rig.clipTime - 2.3f) / 0.43f).toInt()
+            rig.clipTime < 5.0f -> 90
+            else -> 100
+        }
+        if (step == introStep) return
+        introStep = step
+        when (step) {
+            0 -> voice.play(Sound.CURIOUS, 0.8f)
+            in 1..80 -> { voice.play(Sound.STEP, 0.6f); rig.bounce(0.05f) }
+            100 -> { voice.play(Sound.HELLO); sparks(Spark.HEART, 3) }
+        }
+    }
+
+    // ---- Touch ------------------------------------------------------------------------------------------------
+
+    override fun onContact(id: Int, hit: TouchHit) {
+        val slot = if (contacts.values.any { it.slot == 0 }) 1 else 0
+        if (contacts.size >= 2) return
+        contacts[id] = Contact(slot, hit)
+        stage.touch.finger(slot, hit.x, hit.y, hit.z)
+        stage.touch.dir.fill(0f, slot * 4, slot * 4 + 4)
+        voice.buzz(8L, 40)
+        if (rig.introPlaying) rig.play(Clip.IDLE_HAPPY, 0.5f)
+        if (hit.part == BodyPart.EAR) rig.flickEar(hit.side, 1f)
+        glance = 0f
+    }
+
+    override fun onRelease(id: Int) {
+        val c = contacts.remove(id) ?: return
+        if (stage.touch.dir[c.slot * 4 + 3] > 0.1f) stage.touch.imprint(c.slot)
+        rig.ruffle(0f, 0.12f, 0.05f)
+        strokePart = null
+    }
+
+    override fun onStroke(id: Int, hit: TouchHit, dx: Float, dy: Float, distance: Float, speed: Float, grain: Float) {
+        val c = contacts[id] ?: return
+        c.hit = hit
+        val k = 0.35f
+        c.smoothX += (dx / distance - c.smoothX) * k
+        c.smoothY += (-dy / distance - c.smoothY) * k
+        c.speed += (speed - c.speed) * k
+        val i = c.slot * 4
+        val dir = stage.touch.dir
+        dir[i] = c.smoothX; dir[i + 1] = c.smoothY; dir[i + 2] = 0f
+        dir[i + 3] = (dir[i + 3] + distance * 7f).coerceAtMost(1f)
+        if (abs(hit.x - c.ix) + abs(hit.y - c.iy) + abs(hit.z - c.iz) > 0.075f) {
+            stage.touch.imprint(c.slot)
+            c.ix = hit.x; c.iy = hit.y; c.iz = hit.z
+        }
+        if (reunite()) return
+        val feel = mind.stroke(hit.part, distance, speed, grain)
+        strokeFeel = feel
+        strokePart = hit.part
+        strokeClock += distance
+        if (hit.part == BodyPart.EAR) rig.flickEar(hit.side, distance * 5f * if (dx > 0) 1f else -1f)
+        when (feel) {
+            Feel.TOO_MUCH -> tooMuch(hit)
+            Feel.TICKLISH -> giggle(hit)
+            Feel.RUFFLED -> if (strokeClock > 0.5f) {
+                strokeClock = 0f
+                voice.play(Sound.HUFF, 0.7f)
+                rig.requestBlink()
+                rig.ruffle(0f, 0.2f, 0f)
+            }
+            else -> if (strokeClock > if (feel == Feel.LOVED) 0.75f else 1.3f) {
+                strokeClock = 0f
+                spark(Spark.HEART, hit)
+                if (Random.nextFloat() < 0.45f) voice.play(Sound.COO, 0.45f)
+            }
+        }
+        if (mind.calm > 0.42f) when (hit.part) {
+            BodyPart.CHIN -> grant(Wish.PET_CHIN)
+            BodyPart.EAR -> grant(Wish.PET_EAR)
+            BodyPart.CROWN, BodyPart.FOREHEAD -> grant(Wish.PET_CROWN)
+            else -> Unit
+        }
+    }
+
+    override fun onScratch(hit: TouchHit, x: Float, y: Float) {
+        if (mind.asleep) return
+        mind.tickled(hit.part)
+        if (mind.arousal > 1.05f) tooMuch(hit) else giggle(hit)
+    }
+
+    override fun onTap(hit: TouchHit, x: Float, y: Float, count: Int) {
+        ring(x, y)
+        if (mind.asleep) {
+            wake()
+            return
+        }
+        if (reunite()) return
+        if (sulk > 0f) {
+            voice.play(Sound.HUFF, 0.6f)
+            return
+        }
+        mind.poked()
+        if (count >= 5) {
+            startSulk(hit)
+            return
+        }
+        when (hit.part) {
+            BodyPart.NOSE -> {
+                nosePokes++
+                rig.bounce(0.05f)
+                rig.requestBlink()
+                if (nosePokes % 3 == 0) sneeze() else voice.play(Sound.SQUEAK, 0.8f)
+            }
+            BodyPart.EYES -> { rig.requestBlink(); voice.play(Sound.CURIOUS, 0.5f) }
+            BodyPart.CHEEK -> { flush = 1f; rig.bounce(0.04f); voice.play(Sound.COO); spark(Spark.HEART, hit) }
+            BodyPart.EAR -> { rig.flickEar(hit.side, 2.2f); voice.play(Sound.CURIOUS, 0.5f) }
+            BodyPart.HORN -> { voice.play(Sound.BOING, 0.8f, 1.5f); rig.bounce(0.05f); spark(Spark.STAR, hit) }
+            BodyPart.CROWN, BodyPart.FOREHEAD, BodyPart.CHIN -> { rig.bounce(0.09f); voice.play(Sound.COO, 0.7f); spark(Spark.HEART, hit) }
+            BodyPart.PAW, BodyPart.ARM -> {
+                rig.play(Clip.WAVE)
+                voice.play(Sound.HELLO)
+                spark(Spark.STAR, hit)
+            }
+            BodyPart.BELLY, BodyPart.BODY, BodyPart.FOOT -> {
+                rig.bounce(0.11f)
+                voice.play(Sound.BOING, 0.5f, 1.2f)
+                if (hit.part == mind.tickleSpot) { mind.tickled(hit.part); giggle(hit) } else voice.play(Sound.SQUEAK, 0.6f)
+            }
+        }
+    }
+
+    override fun onHold(id: Int, hit: TouchHit) {
+        contacts[id]?.held = true
+        if (mind.asleep || reunite()) return
+        when (hit.part) {
+            BodyPart.PAW, BodyPart.ARM -> { pawHeld = 0.001f; voice.play(Sound.COO, 0.6f) }
+            BodyPart.EYES -> { eyesHeld = true; voice.play(Sound.CURIOUS, 0.5f, 0.9f) }
+            BodyPart.BELLY -> voice.play(Sound.SIGH, 0.5f)
+            else -> Unit
+        }
+    }
+
+    override fun onHoldEnd(part: BodyPart, seconds: Float) {
+        if (pawHeld > 0f) pawHeld = 0f
+        if (eyesHeld) {
+            eyesHeld = false
+            if (seconds > 0.7f) {
+                rig.play(Clip.SURPRISE, 0.12f)
+                voice.play(Sound.SQUEAK)
+                giggleIn = 0.55f
+                mind.played(1.5f)
+                sparks(Spark.STAR, 4)
+                grant(Wish.PEEKABOO)
+            }
+        }
+    }
+
+    override fun onHug(left: BodyPart, right: BodyPart) {
+        if (mind.asleep || hugTime > 0f) return
+        hugTime = 2.4f
+        sulk = 0f
+        reunite()
+        mind.hugged()
+        flush = 1f
+        rig.play(Clip.PET, 0.3f, restart = true)
+        rig.bounce(0.08f)
+        voice.play(Sound.COO)
+        voice.buzz(40L, 90)
+        sparks(Spark.HEART, 7)
+        grant(Wish.HUG)
+    }
+
+    override fun onOrbit(dx: Float) {
+        stage.orbit = (stage.orbit - dx * 2.4f).coerceIn(-1.05f, 1.05f)
+        orbitRest = 0f
+    }
+
+    override fun onPinch(scale: Float) {
+        stage.zoom = (stage.zoom * scale).coerceIn(1f, 1.9f)
+    }
+
+    override fun onBackgroundTap(x: Float, y: Float) {
+        ring(x, y)
+        stage.unproject(x, y, 1.0f, p)
+        lookAside(p[0], p[1], 1.6f)
+        if (mind.asleep) return
+        rig.flickEar(if (p[0] < 0) -1 else 1, 1.4f)
+        if (Random.nextFloat() < 0.4f) voice.play(Sound.CURIOUS, 0.4f)
+    }
+
+    private fun giggle(hit: TouchHit) {
+        if (rig.clip == Clip.TICKLE && rig.clipTime < 1.2f) return
+        rig.play(Clip.TICKLE, 0.16f, restart = true)
+        voice.play(Sound.GIGGLE)
+        voice.buzz(26L, 90)
+        spark(Spark.STAR, hit)
+        flush = 0.8f
+        if (hit.part == mind.tickleSpot) mind.tickled(hit.part)
+    }
+
+    private fun tooMuch(hit: TouchHit) {
+        mind.coolDown()
+        rig.play(Clip.SURPRISE, 0.14f, restart = true)
+        rig.ruffle(0.5f * hit.side, 0.3f, 0f)
+        voice.play(Sound.SQUEAK)
+        giggleIn = 0.7f
+        toast("哈哈哈，让我喘口气～")
+    }
+
+    private fun startSulk(hit: TouchHit) {
+        sulk = 5f
+        sulkSide = -hit.side.toFloat()
+        voice.play(Sound.HUFF)
+        rig.bounce(-0.05f)
+        toast("哼，轻轻摸我才理你")
+    }
+
+    private fun sneeze() {
+        voice.play(Sound.SNEEZE)
+        rig.play(Clip.SURPRISE, 0.12f, restart = true)
+        rig.ruffle(0f, 0.35f, 0.3f)
+        project(rig.mouth[0], rig.mouth[1], rig.mouth[2])
+        spark(Spark.PUFF, s[0], s[1], 5)
+    }
+
+    private fun reunite(): Boolean {
+        if (!mind.reunited()) return false
+        rig.play(Clip.COMFORT, 0.35f)
+        voice.play(Sound.WHIMPER, 0.7f)
+        giggleIn = 1.6f
+        sparks(Spark.HEART, 8)
+        toast("你回来啦！我一直在等你")
+        return true
+    }
+
+    private fun wake() {
+        mind.wake()
+        voice.play(Sound.YAWN)
+        rig.requestBlink()
+        rig.bounce(-0.07f)
+    }
+
+    private fun grant(w: Wish) {
+        if (!mind.grant(w)) return
+        voice.play(Sound.CHIME, 0.8f)
+        voice.buzz(35L, 110)
+        sparks(Spark.HEART, 6)
+        sparks(Spark.STAR, 5)
+        giggleIn = 0.25f
+        toast("心愿达成！亲密 +9")
+    }
+
+    // ---- Per-frame layers -------------------------------------------------------------------------------------
+
+    private fun fingers(dt: Float) {
+        val f = stage.touch
+        for (slot in 0..1) {
+            val c = contacts.values.firstOrNull { it.slot == slot }
+            val i = slot * 4
+            if (c != null) {
+                f.finger(slot, c.hit.x, c.hit.y, c.hit.z)
+                val soft = when (c.hit.part) {
+                    BodyPart.BELLY -> 0.034f
+                    BodyPart.CHEEK, BodyPart.BODY -> 0.020f
+                    BodyPart.HORN -> 0f
+                    BodyPart.EYES, BodyPart.NOSE -> 0.004f
+                    else -> 0.011f
+                }
+                val depth = soft * if (c.speed > 0.25f) 0.55f else 1f
+                f.pos[i + 3] += (depth - f.pos[i + 3]) * (1f - exp(-18f * dt))
+                f.dir[i + 3] *= exp(-1.6f * dt)
+                c.speed *= exp(-6f * dt)
+            } else {
+                f.pos[i + 3] *= exp(-13f * dt)
+                f.dir[i + 3] *= exp(-5f * dt)
+            }
+        }
+    }
+
+    private fun express(dt: Float) {
+        val c = contacts.values.firstOrNull()
+        val part = c?.hit?.part
+        val side = c?.hit?.side?.toFloat() ?: 0f
+        val sleep = mind.asleep
+        val calm = mind.calm
+        sulk = (sulk - dt).coerceAtLeast(0f)
+        if (sulk > 0f && calm > 0.25f) { sulk = 0f; voice.play(Sound.COO); sparks(Spark.HEART, 3) }
+        if (hugTime > 0f) hugTime -= dt
+        if (giggleIn > 0f) {
+            giggleIn -= dt
+            if (giggleIn <= 0f) { voice.play(Sound.GIGGLE); rig.play(Clip.TICKLE, 0.3f) }
+        }
+        flush *= exp(-0.7f * dt)
+
+        // Nuzzle: the head pushes back into the hand, which is what makes petting feel reciprocated.
+        val melt = 0.55f + 0.45f * calm
+        rig.nuzzleRoll = when {
+            sulk > 0f -> 4f * sulkSide
+            part == BodyPart.CHEEK || part == BodyPart.EAR -> -13f * side * melt
+            part == BodyPart.CHIN -> 5f * sin(t * 1.3f)
+            part == BodyPart.CROWN || part == BodyPart.FOREHEAD -> 5f * sin(t * 1.7f) * calm
+            else -> 0f
+        }
+        rig.nuzzlePitch = when (part) {
+            BodyPart.CHIN -> -15f * melt
+            BodyPart.CROWN -> 9f * melt
+            BodyPart.FOREHEAD -> 6f * melt
+            else -> 0f
+        }
+        rig.nuzzleYaw = if (sulk > 0f) 30f * sulkSide else if (part == BodyPart.CHEEK) -7f * side else 0f
+        rig.bodyLeanX = when (part) {
+            BodyPart.BODY, BodyPart.ARM -> -4f * side
+            BodyPart.EAR, BodyPart.CHEEK -> -2.5f * side
+            else -> 0f
+        } + if (ball.active && !ball.held) -(ball.x * 16f).coerceIn(-6f, 6f) else 0f
+
+        rig.earPull[0] = if (part == BodyPart.EAR && side > 0) -10f else if (calm > 0.4f) -9f * calm else 0f
+        rig.earPull[1] = if (part == BodyPart.EAR && side < 0) -10f else if (calm > 0.4f) -9f * calm else 0f
+
+        if (pawHeld > 0f && c != null) {
+            pawHeld += dt
+            rig.pawLift[0] = if (side > 0) 1f else 0f
+            rig.pawLift[1] = if (side < 0) 1f else 0f
+            if (pawHeld > 1.3f) grant(Wish.HOLD_PAW)
+            if ((pawHeld % 1f) < dt) { voice.buzz(24L, 60); if (pawHeld > 0.5f) spark(Spark.HEART, c.hit) }
+        } else {
+            pawHeld = 0f
+            rig.pawLift.fill(0f)
+        }
+
+        val near = foodNear
+        val stroking = c != null && strokePart != null && part?.isHead == true
+        rig.lidTarget = when {
+            sleep || eyesHeld -> 1f
+            sulk > 0f -> 0.42f
+            stroking && strokeFeel == Feel.LOVED -> 0.55f + 0.45f * calm
+            stroking -> 0.25f + 0.75f * calm
+            calm > 0.5f -> 0.35f * calm
+            mind.mood == Mood.SLEEPY -> 0.35f
+            else -> 0f
+        }
+        rig.drowsy += ((if (sleep) 1f else 0f) - rig.drowsy) * (1f - exp(-1.4f * dt))
+        rig.breathRate = if (sleep) 0.55f else 1f - 0.3f * calm + 0.7f * mind.arousal
+        rig.smile = maxOf(calm, mind.joy * 0.7f, if (pawHeld > 0f) 0.9f else 0f) * if (sulk > 0f) 0f else 1f
+        rig.brow = if (near > 0.2f || pawHeld > 0f) 0.8f else 0.35f * mind.joy
+        rig.puff = if (sulk > 0f) 1f else if (eating > 0f) 0.5f + 0.5f * sin(t * 20f) else 0.3f * calm
+        rig.mouthOpen = if (eating > 0f) 0f else if (near > 0.05f) near else 0f
+        rig.sadFace = if (mind.missing > 0f && c == null) 0.7f else 0f
+        rig.tremble = calm * if (c != null) 0.9f else 0.35f
+        rig.wag = (0.15f + 0.55f * mind.joy + 0.5f * mind.arousal + near * 0.4f).coerceAtMost(1f) * if (sleep) 0.1f else 1f
+        rig.idle = when {
+            sleep || mind.mood == Mood.SLEEPY -> Clip.IDLE_CALM
+            mind.missing > 0f -> Clip.IDLE_LONELY
+            c != null && calm > 0.2f -> Clip.IDLE_CALM
+            else -> Clip.IDLE_HAPPY
+        }
+        gaze(dt, c)
+
+        val level = if (sulk > 0f) 0f else if (sleep) 0.14f else if (c != null) (calm * 1.1f).coerceAtMost(1f) else calm * 0.5f
+        voice.purr(level, dt)
+        if (c != null && calm > 0.15f) voice.purrHaptic(level, now)
+
+        if (mind.drowsy && c != null) {
+            snoreIn = 2f
+            mind.fallAsleep()
+            voice.play(Sound.YAWN, 0.7f)
+            toast("在你手心里睡着了…")
+        }
+        if (sleep) {
+            snoreIn -= dt
+            if (snoreIn < 0f) {
+                snoreIn = 3.4f
+                voice.play(Sound.SNORE, 0.35f)
+                project(rig.head[0] + 0.16f, rig.head[1] + 0.16f, 0.1f)
+                spark(Spark.SLEEP, s[0], s[1], 1)
+            }
+            if (mind.energy > 0.97f && mind.quiet > 20f) wake()
+        }
+
+        val k = 1f - exp(-6f * dt)
+        val wantPupil = when {
+            near > 0f || ball.active -> 1.17f
+            pawHeld > 0f || mind.missing > 0f -> 1.18f
+            sulk > 0f -> 0.84f
+            else -> 1f + 0.10f * mind.joy + 0.014f * sin(t * 2.1f)
+        }
+        stage.pupil += (wantPupil - stage.pupil) * k
+        stage.sparkle += ((if (mind.joy > 0.8f || near > 0f) 0.9f else 0.15f) - stage.sparkle) * k * 0.5f
+        stage.wet += ((if (mind.missing > 0f) 1f else 0f) - stage.wet) * k * 0.4f
+        stage.blush += ((0.3f + 0.35f * calm + 0.45f * flush) - stage.blush) * k
+    }
+
+    private fun gaze(dt: Float, c: Contact?) {
+        if (glance > 0f) glance -= dt
+        val bubble = bubbles.filter { it.toy.visible }.minByOrNull { hypot(it.toy.x - rig.head[0], it.toy.y - rig.head[1]) }
+        when {
+            sulk > 0f -> look(sulkSide * 1.6f, 0.4f, 1.2f)
+            treat != null && eating <= 0f -> look(stage.food.x, stage.food.y, 0.75f)
+            ball.active && ball.idle < 6f -> look(ball.x, ball.y, 0.80f)
+            c != null && !c.hit.part.isHead -> look(c.hit.x * 1.3f, c.hit.y, c.hit.z + 0.35f)
+            bubble != null -> look(bubble.toy.x, bubble.toy.y, bubble.toy.z + 0.4f)
+            glance > 0f -> look(glanceX, glanceY, 1.0f)
+            else -> look(sin(stage.orbit) * 2.8f + tiltX * 0.5f, 0.66f, cos(stage.orbit) * 2.8f)
+        }
+        rig.lookWeight = if (c?.hit?.part?.isHead == true) 0.25f else 1f
+    }
+
+    private fun look(x: Float, y: Float, z: Float) {
+        rig.lookX = x; rig.lookY = y; rig.lookZ = z
+    }
+
+    private fun lookAside(x: Float, y: Float, seconds: Float) {
+        glanceX = x; glanceY = y; glance = seconds
+    }
+
+    private fun idle(dt: Float) {
+        if (contacts.isNotEmpty() || rig.busy || mind.asleep || treat != null || ball.active || sulk > 0f) return
+        idleIn -= dt
+        if (idleIn > 0f) return
+        idleIn = 4.5f + Random.nextFloat() * 6f
+        when (Random.nextInt(9)) {
+            0 -> { rig.flickEar(1, 1.6f); rig.flickEar(-1, 1.6f) }
+            1 -> rig.flickEar(if (Random.nextBoolean()) 1 else -1, 2.4f)
+            2, 3 -> lookAside((Random.nextFloat() - 0.5f) * 2.4f, 0.5f + Random.nextFloat() * 0.8f, 1.4f)
+            4 -> { rig.play(Clip.WAVE, 0.35f); voice.play(Sound.HELLO, 0.6f) }
+            5 -> { lookAside(0f, 0.12f, 1.2f); voice.play(Sound.CURIOUS, 0.4f) }
+            6 -> if (mind.energy < 0.4f) voice.play(Sound.YAWN, 0.6f) else { rig.bounce(0.10f); voice.play(Sound.COO, 0.5f) }
+            7 -> { rig.ruffle(0.4f, 0.2f, 0f); gust = 0.012f }
+            else -> if (mind.quiet > 40f && mind.energy < 0.5f) { snoreIn = 2f; mind.fallAsleep(); voice.play(Sound.YAWN, 0.7f) } else rig.requestBlink()
+        }
+    }
+
+    private fun ambience(dt: Float) {
+        gustIn -= dt
+        if (gustIn < 0f) { gustIn = 6f + Random.nextFloat() * 9f; gust = maxOf(gust, 0.006f + Random.nextFloat() * 0.005f) }
+        gust *= exp(-0.8f * dt)
+        val a = sin(t * 0.23f) * 0.6f
+        stage.windX = cos(a); stage.windZ = sin(a)
+        stage.windStrength = 0.0042f + gust
+        orbitRest += dt
+        if (orbitRest > 2.2f) stage.orbit *= exp(-1.6f * dt)
+        if (touch.petFingers == 0 && orbitRest > 2.2f && stage.zoom > 1f) stage.zoom += (1f - stage.zoom) * (1f - exp(-0.5f * dt))
+        stage.parallaxX += (tiltX - stage.parallaxX) * (1f - exp(-4f * dt))
+        stage.parallaxY += (tiltY - stage.parallaxY) * (1f - exp(-4f * dt))
+        blendScene(1f - exp(-2.2f * dt))
+    }
+
+    private fun blendScene(k: Float) {
+        val look = SCENES[scene]
+        val dim = 1f - 0.22f * stage.rig.drowsy
+        for (i in 0..2) {
+            stage.top[i] += (look.top[i] * dim - stage.top[i]) * k
+            stage.mid[i] += (look.mid[i] * dim - stage.mid[i]) * k
+            stage.bottom[i] += (look.bottom[i] * dim - stage.bottom[i]) * k
+            stage.moodTint[i] += (look.tint[i] * dim - stage.moodTint[i]) * k
+        }
+        stage.glow += (look.glow - stage.glow) * k
+    }
+
+    // ---- Toys -------------------------------------------------------------------------------------------------
+
+    fun takeTreat(kind: Treat, x: Float, y: Float) {
+        if (mind.asleep) wake()
+        treat = kind
+        foodHeld = true
+        foodAge = 0f
+        val argb = kind.color
+        fun lin(shift: Int) = (((argb shr shift) and 255) / 255f).let { it * it }
+        stage.food.material?.setParameter("tint", lin(16), lin(8), lin(0))
+        moveTreat(x, y)
+        voice.play(Sound.CURIOUS, 0.6f, 1.15f)
+    }
+
+    fun moveTreat(x: Float, y: Float) {
+        stage.unproject(x, y - stage.viewHeight * 0.035f, TOY_Z, p)
+        stage.food.x = p[0]; stage.food.y = p[1].coerceAtLeast(0.05f); stage.food.z = TOY_Z
+    }
+
+    fun dropTreat() {
+        foodHeld = false
+        foodVy = 0f
+        if (treat != null && mouthDistance() < 0.17f) eat()
+    }
+
+    private fun mouthDistance() = hypot(stage.food.x - rig.mouth[0], stage.food.y - rig.mouth[1])
+
+    private fun eat() {
+        val kind = treat ?: return
+        treat = null
+        foodHeld = false
+        eating = 1.5f
+        val loved = mind.eat(kind)
+        rig.play(Clip.CHOMP, 0.10f, restart = true)
+        voice.play(Sound.CHEW)
+        voice.buzz(30L, 120)
+        val argb = kind.color
+        stage.crumbs.first().material?.setParameter(
+            "tint", (((argb shr 16) and 255) / 255f), (((argb shr 8) and 255) / 255f) * 0.8f, ((argb and 255) / 255f) * 0.7f
+        )
+        for (d in crumbs) {
+            d.toy.visible = true
+            d.toy.x = rig.mouth[0] + (Random.nextFloat() - 0.5f) * 0.05f
+            d.toy.y = rig.mouth[1]; d.toy.z = rig.mouth[2] + 0.05f
+            d.vx = (Random.nextFloat() - 0.5f) * 0.5f; d.vy = 0.15f + Random.nextFloat() * 0.45f; d.vz = 0.1f + Random.nextFloat() * 0.2f
+            d.age = -Random.nextFloat() * 0.7f; d.life = 1.0f; d.size = 0.005f + Random.nextFloat() * 0.007f
+        }
+        sparks(if (loved) Spark.HEART else Spark.STAR, if (loved) 7 else 3)
+        if (loved) giggleIn = 1.7f
+        grant(Wish.TREAT)
+        if (mind.full) toast("嗝～ 吃饱饱啦")
+    }
+
+    fun takeBall(x: Float, y: Float) {
+        if (mind.asleep) wake()
+        stage.unproject(x, y, TOY_Z, p)
+        ball.spawn(p[0], p[1])
+        gripV.fill(0f)
+        voice.play(Sound.CURIOUS, 0.6f, 1.2f)
+    }
+
+    fun moveBall(x: Float, y: Float, dt: Float) {
+        stage.unproject(x, y, TOY_Z, p)
+        val k = 0.4f
+        gripV[0] += ((p[0] - ball.x) / dt - gripV[0]) * k
+        gripV[1] += ((p[1] - ball.y) / dt - gripV[1]) * k
+        ball.drag(p[0], p[1])
+    }
+
+    fun throwBall() {
+        if (!ball.held) return
+        ball.release(gripV[0], gripV[1], rig.head[0], rig.head[1])
+        gripV.fill(0f)
+        voice.play(Sound.BOING, 0.5f)
+        voice.buzz(12L, 70)
+    }
+
+    override fun onToyDown(id: Int, x: Float, y: Float): Boolean {
+        if (popAt(x, y)) { grips[id] = Grip.POP; return true }
+        if (ball.active && !ball.held && touches(ball.x, ball.y, stage.ball.radius, x, y, 1.9f)) {
+            ball.grab()
+            gripV.fill(0f)
+            grips[id] = Grip.BALL
+            return true
+        }
+        if (treat != null && !foodHeld && touches(stage.food.x, stage.food.y, stage.food.radius, x, y, 2.2f)) {
+            foodHeld = true
+            grips[id] = Grip.FOOD
+            return true
+        }
+        return false
+    }
+
+    override fun onToyMove(id: Int, x: Float, y: Float, dt: Float) {
+        when (grips[id]) {
+            Grip.POP -> popAt(x, y)
+            Grip.BALL -> moveBall(x, y, dt)
+            Grip.FOOD -> moveTreat(x, y)
+            null -> Unit
+        }
+    }
+
+    override fun onToyUp(id: Int, x: Float, y: Float) {
+        when (grips.remove(id)) {
+            Grip.BALL -> throwBall()
+            Grip.FOOD -> dropTreat()
+            else -> Unit
+        }
+    }
+
+    private fun touches(wx: Float, wy: Float, r: Float, x: Float, y: Float, slack: Float): Boolean {
+        stage.unproject(x, y, TOY_Z, p)
+        return hypot(p[0] - wx, p[1] - wy) < maxOf(r * slack, 0.055f)
+    }
+
+    private fun popAt(x: Float, y: Float): Boolean {
+        val b = bubbles.filter { it.toy.visible }.firstOrNull {
+            stage.unproject(x, y, it.toy.z, p)
+            hypot(p[0] - it.toy.x, p[1] - it.toy.y) < it.toy.radius * 1.35f
+        } ?: return false
+        pop(b, byUser = true)
+        return true
+    }
+
+    private fun pop(b: Drift, byUser: Boolean) {
+        b.toy.visible = false
+        project(b.toy.x, b.toy.y, b.toy.z)
+        spark(Spark.RING, s[0], s[1], 1)
+        spark(Spark.STAR, s[0], s[1], 3)
+        if (byUser) {
+            combo++
+            comboClock = 1.6f
+            mind.played(0.35f)
+            mind.popped(combo)
+            if (combo >= 5) grant(Wish.BUBBLES)
+            if (combo % 6 == 0) rig.play(Clip.TICKLE, 0.2f).also { voice.play(Sound.GIGGLE) }
+        }
+        voice.play(Sound.POP, 0.8f, 0.9f + 0.07f * combo.coerceAtMost(14))
+        voice.buzz(10L, 80)
+    }
+
+    private fun toys(dt: Float) {
+        // Treat
+        stage.food.visible = treat != null
+        stage.food.radius = 0.040f
+        val hover = if (treat != null && !mind.asleep) mouthDistance() else 9f
+        foodNear += (((0.42f - hover) / 0.26f).coerceIn(0f, 1f) - foodNear) * (1f - exp(-12f * dt))
+        if (treat != null) {
+            foodAge += dt
+            if (foodHeld) {
+                if (hover < 0.075f) eat()
+            } else {
+                foodVy -= 2.2f * dt
+                stage.food.y += foodVy * dt
+                if (stage.food.y < 0.04f) { stage.food.y = 0.04f; foodVy = -foodVy * 0.4f }
+                if (foodAge > 14f) treat = null
+            }
+        }
+        if (eating > 0f) eating -= dt
+        for (d in crumbs) if (d.toy.visible) {
+            d.age += dt
+            if (d.age < 0f) { d.toy.radius = 0.0001f; d.toy.x = rig.mouth[0]; d.toy.y = rig.mouth[1]; continue }
+            d.vy -= 1.8f * dt
+            d.toy.x += d.vx * dt; d.toy.y += d.vy * dt; d.toy.z += d.vz * dt
+            d.toy.radius = d.size * (1f - d.age / d.life).coerceIn(0.01f, 1f)
+            if (d.age > d.life) d.toy.visible = false
+        }
+
+        // Ball
+        when (ball.step(dt, rig.head[0], rig.head[1], (Random.nextFloat() - 0.5f) * 0.46f)) {
+            BallEvent.HEADED -> {
+                rig.bounce(0.13f)
+                rig.requestBlink()
+                stage.ball.squash = 0.35f
+                voice.play(Sound.BOING, 0.9f, 1f + 0.03f * ball.rally.coerceAtMost(12))
+                if (ball.rally % 3 == 0) voice.play(Sound.GIGGLE, 0.7f) else voice.play(Sound.SQUEAK, 0.4f)
+                voice.buzz(20L, 100)
+                mind.played(0.8f)
+                mind.rally(ball.rally)
+                project(ball.x, ball.y, TOY_Z)
+                spark(Spark.STAR, s[0], s[1], 2)
+                if (ball.rally >= 3) grant(Wish.BALL)
+            }
+            BallEvent.FLOOR -> {
+                voice.play(Sound.STEP, 0.8f)
+                stage.ball.squash = 0.25f
+                if (ball.rally >= 5) { rig.play(Clip.WAVE, 0.3f); voice.play(Sound.HELLO); sparks(Spark.STAR, 6); toast("顶了 ${ball.rally} 个！") }
+            }
+            BallEvent.WALL -> voice.play(Sound.STEP, 0.4f)
+            BallEvent.NONE -> Unit
+        }
+        if (ball.active && !ball.held && ball.idle > 12f) ball.vanish()
+        stage.ball.apply {
+            visible = ball.active
+            x = ball.x; y = ball.y; z = TOY_Z; radius = 0.062f
+            squash *= exp(-10f * dt)
+        }
+
+        // Bubbles
+        if (comboClock > 0f) { comboClock -= dt; if (comboClock <= 0f) combo = 0 }
+        if (blowing) {
+            blowClock -= dt
+            if (blowClock < 0f) {
+                blowClock = 0.16f + Random.nextFloat() * 0.12f
+                bubbles.firstOrNull { !it.toy.visible }?.let { d ->
+                    d.toy.visible = true
+                    d.toy.x = 0.10f + Random.nextFloat() * 0.06f; d.toy.y = 0.02f; d.toy.z = 0.30f + Random.nextFloat() * 0.16f
+                    d.vx = (Random.nextFloat() - 0.62f) * 0.42f; d.vy = 0.30f + Random.nextFloat() * 0.22f
+                    d.age = 0f; d.life = 5f + Random.nextFloat() * 3f; d.phase = Random.nextFloat() * 6.28f
+                    d.size = 0.030f + Random.nextFloat() * 0.034f
+                }
+            }
+        }
+        for (d in bubbles) if (d.toy.visible) {
+            d.age += dt
+            d.vx *= exp(-0.9f * dt)
+            d.vy += (0.10f - d.vy) * (1f - exp(-0.9f * dt))
+            d.toy.x += (d.vx + 0.05f * sin(t * 1.7f + d.phase) + stage.windX * gust * 4f) * dt
+            d.toy.y += d.vy * dt
+            d.toy.radius = d.size * (d.age * 4f).coerceAtMost(1f)
+            d.toy.squash = 0.07f * sin(t * 5f + d.phase)
+            if (d.toy.x > 0.40f || d.toy.x < -0.40f) d.vx = -d.toy.x * 0.4f
+            val nose = hypot(d.toy.x - rig.mouth[0], d.toy.y - rig.mouth[1] - 0.045f)
+            if (d.age > 1.2f && nose < d.toy.radius && !mind.asleep && d.phase > 4.4f) {
+                pop(d, byUser = false)
+                rig.requestBlink()
+                rig.bounce(-0.05f)
+                voice.play(Sound.SQUEAK, 0.6f)
+            } else if (d.age > d.life || d.toy.y > 1.12f) pop(d, byUser = false)
+        }
+    }
+
+    fun shake() {
+        if (mind.asleep) { wake(); return }
+        rig.play(Clip.SURPRISE, 0.15f)
+        rig.ruffle(0.8f, 0.5f, 0f)
+        voice.play(Sound.SQUEAK)
+    }
+
+    fun replayIntro() {
+        introStep = -1
+        rig.play(Clip.INTRO, 0.05f, restart = true)
+    }
+
+    fun skipWish() = mind.skipWish()
+
+    fun settle() {
+        touch.cancelAll(now)
+        contacts.clear()
+        blowing = false
+        if (foodHeld) dropTreat()
+        if (ball.held) throwBall()
+        voice.pause()
+    }
+
+    // ---- Presentation -----------------------------------------------------------------------------------------
+
+    private fun announce() {
+        val sv = mind.save
+        if (sv.foundLove && !saidLove) { saidLove = true; discovery("它最爱被摸${mind.lovedSpot.zh}") }
+        if (sv.foundTickle && !saidTickle) { saidTickle = true; discovery("它的${mind.tickleSpot.zh}最怕痒") }
+        if (sv.foundTreat && !saidTreat) { saidTreat = true; discovery("它最爱吃${mind.lovedTreat.zh}") }
+        if (mind.level > lastLevel) {
+            lastLevel = mind.level
+            voice.play(Sound.LEVEL)
+            sparks(Spark.HEART, 10)
+            val scene = SCENES.firstOrNull { it.level == lastLevel }
+            toast("你们成了「${PetMind.TITLES[lastLevel - 1]}」" + if (scene != null) "，解锁${scene.zh}场景" else "")
+        }
+    }
+
+    private fun discovery(text: String) {
+        voice.play(Sound.CHIME)
+        sparks(Spark.STAR, 6)
+        toast("发现小秘密：$text")
+    }
+
+    private fun publish(dt: Float) {
+        uiClock -= dt
+        if (uiClock > 0f) return
+        uiClock = 0.12f
+        val sv = mind.save
+        val ui = PetUi(
+            mind.mood, mind.level, (mind.levelProgress * 100).toInt() / 100f, mind.wish, if (ball.active) ball.rally else 0, combo,
+            sv.copy(bond = 0f, fullness = (sv.fullness * 20).toInt() / 20f), scene
+        )
+        if (ui != lastUi) { lastUi = ui; onUi(ui) }
+    }
+
+    private fun project(x: Float, y: Float, z: Float) = stage.project(x, y, z, s)
+
+    fun headPixel(out: FloatArray) = stage.project(rig.head[0] + 0.20f, rig.head[1] + 0.27f, rig.head[2], out)
+
+    private fun spark(kind: Spark, hit: TouchHit) {
+        project(hit.x, hit.y + 0.03f, hit.z + 0.03f)
+        spark(kind, s[0], s[1], 1)
+    }
+
+    private fun sparks(kind: Spark, n: Int) {
+        project(rig.head[0], rig.head[1] + 0.05f, rig.head[2])
+        spark(kind, s[0], s[1], n)
+    }
+
+    private fun ring(x: Float, y: Float) = spark(Spark.RING, x, y, 1)
+}

@@ -1,0 +1,33 @@
+material {
+    name : FloorShadow,
+    shadingModel : unlit,
+    blending : transparent,
+    depthWrite : false,
+    culling : none,
+    parameters : [
+        { type : float3, name : footL },
+        { type : float3, name : footR },
+        { type : float3, name : pelvis }
+    ]
+}
+
+fragment {
+    float blob(vec2 p, vec2 c, vec2 size) {
+        vec2 d = (p - c) / size;
+        return exp(-dot(d, d));
+    }
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec2 p = getUserWorldPosition().xz;
+        float dy = materialParams.pelvis.y - 0.155;
+        float air = max(0.0, dy);
+        float sit = clamp(-dy / 0.055, 0.0, 1.0);
+        vec2 c = materialParams.pelvis.xz;
+        float a = mix(0.24, 0.34, sit) * exp(-air * 5.5) * blob(p, c + vec2(-0.075, -0.018), vec2(0.42, 0.16) * (1.0 + air * 3.2));
+        a += mix(0.32, 0.56, sit) * exp(-air * 6.5) * blob(p, c + vec2(-0.015, 0.01), vec2(0.22, 0.13) * (1.0 + air * 2.8));
+        a += 0.42 * exp(-max(0.0, materialParams.footL.y - 0.035) * 16.0) * blob(p, materialParams.footL.xz + vec2(0.0, 0.02), vec2(0.105, 0.085));
+        a += 0.42 * exp(-max(0.0, materialParams.footR.y - 0.035) * 16.0) * blob(p, materialParams.footR.xz + vec2(0.0, 0.02), vec2(0.105, 0.085));
+        a = min(a, 0.72);
+        material.baseColor = vec4(vec3(0.115, 0.060, 0.030) * a, a);
+    }
+}

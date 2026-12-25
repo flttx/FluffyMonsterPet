@@ -1,0 +1,29 @@
+material {
+    name : PetBody,
+    shadingModel : unlit,
+    blending : opaque,
+    requires : [ color, custom0 ],
+    variables : [ tint, normal ],
+    parameters : [ { type : float, name : unused } ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        material.tint = material.color;
+        material.normal = vec4(getCustom0().xyz, 0.0);
+    }
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 color = variable_tint.rgb;
+        if (variable_tint.a > 0.02) {
+            vec3 R = reflect(-getWorldViewVector(), normalize(variable_normal.xyz));
+            float window = pow(max(0.0, dot(R, vec3(0.4603, 0.6804, 0.5704))), 34.0);
+            float bounce = pow(max(0.0, dot(R, vec3(-0.5642, 0.5842, 0.5842))), 16.0);
+            color += (vec3(1.0, 0.97, 0.93) * window * 0.62 + vec3(0.10, 0.12, 0.14) * bounce) * variable_tint.a;
+        }
+        material.baseColor = vec4(color, 1.0);
+    }
+}
