@@ -100,7 +100,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         private const val FOV = 26.0
         private const val FAR = 30.0
         private const val NEAR = 0.1
-        private const val SHELLS = 14
+        private const val SHELLS = 10
         private const val TARGET_Y = 0.455f
         const val BUBBLES = 14
         private val FACE_MESHES = listOf("MonsterHappyMouth", "MonsterOohMouth", "MonsterSadMouth", "MonsterTongue", "MonsterTear_L", "MonsterTear_R")
@@ -194,6 +194,8 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     private val scratch = FloatArray(16)
     private val rays = FloatArray(6)
     private val prof = LongArray(3)
+    var experiment = false
+    private var noMsaa = false
     private var profN = 0
 
     init {
@@ -252,8 +254,6 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
             noMsaa = x[3] == "0"
         }
     }
-    var experiment = false
-    private var noMsaa = false
 
     private fun dressPet() {
         val data = assets.vertexData
@@ -280,7 +280,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         textures.add(volume)
         val tiled = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_NEAREST, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
 
-        surface(bodyBuffer, coat.bodyIndices, listOf(material("pet_body")), 3)
+        surface(bodyBuffer, coat.bodyIndices, listOf(material("pet_body"))) { 6 }
         val shellMaterial = compile("pet_fur_shell")
         shellInstances += List(SHELLS) { i ->
             newInstance(shellMaterial).apply {
@@ -289,7 +289,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
                 setParameter("furVolume", volume, tiled)
             }
         }
-        shells += surface(furBuffer, coat.shellIndices, shellInstances, 4)
+        shells += surface(furBuffer, coat.shellIndices, shellInstances) { 1 + (SHELLS - 1 - it) / 2 }
         val lids = material("pet_lid").also { it.setCullingMode(Material.CullingMode.NONE) }
         val cavity = material("pet_mouth").also { it.setParameter("tongue", 0f) }
         val tongue = material("pet_mouth").also { it.setParameter("tongue", 1f) }
@@ -319,15 +319,16 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         guard.setParameter("petData", petData, nearest)
     }
 
-    private fun surface(vb: VertexBuffer, idx: ShortArray, looks: List<MaterialInstance>, priority: Int): List<Int> {
+    private fun surface(vb: VertexBuffer, idx: ShortArray, looks: List<MaterialInstance>, priority: (Int) -> Int): List<Int> {
         val ib = IndexBuffer.Builder().indexCount(idx.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
         ib.setBuffer(engine, shorts(idx))
         indexBuffers += ib
-        return looks.map { mi ->
+        // Outermost fur draws first so depth testing rejects the layers it hides.
+        return looks.mapIndexed { i, mi ->
             val e = EntityManager.get().create()
             RenderableManager.Builder(1).boundingBox(Box(0f, 0.5f, 0f, 3f, 3f, 3f))
                 .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib)
-                .material(0, mi).culling(false).castShadows(false).receiveShadows(false).priority(priority).build(engine, e)
+                .material(0, mi).culling(false).castShadows(false).receiveShadows(false).priority(priority(i)).build(engine, e)
             scene.addEntity(e)
             entities += e
             e

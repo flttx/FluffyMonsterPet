@@ -158,7 +158,10 @@ fun PetScreen() {
                         onToast = { toast = (toast?.first ?: 0) + 1 to it },
                         onSpark = { k, x, y, n -> sparks.emit(k, x, y, n, density) }
                     )
-                    s.onHead = { x, y -> headX = x; headY = y }
+                    // The overlay is a full-screen layer: moving the bubble every frame would redraw it and starve the fur.
+                    s.onHead = { x, y ->
+                        if (kotlin.math.hypot(x - headX, y - headY) > 40f * density) { headX = x; headY = y }
+                    }
                     session = s
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) s.start()
                 }
