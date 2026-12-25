@@ -241,7 +241,19 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         val crumb = toyFood(0.85f, 0.42f, 0.18f, 0.2f)
         crumbs = List(10) { toy(sphere, crumb, 4) }
         attachSurface()
+        // TEMP experiment
+        val x = java.io.File(context.getExternalFilesDir(null), "x").takeIf { it.exists() }?.readText()?.trim()?.split(",") ?: emptyList()
+        if (x.size == 4) {
+            experiment = true
+            val n = x[0].toInt()
+            shells.forEachIndexed { i, e -> if (i >= n) scene.remove(e) else shellInstances[i].setParameter("shell", (i + 1f) / n) }
+            if (x[1] == "0") scene.remove(asset.getFirstEntityByName("MonsterGuardHair"))
+            renderScale = x[2].toFloat()
+            noMsaa = x[3] == "0"
+        }
     }
+    var experiment = false
+    private var noMsaa = false
 
     private fun dressPet() {
         val data = assets.vertexData
@@ -372,7 +384,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         uiHelper.renderCallback = object : UiHelper.RendererCallback {
             override fun onNativeWindowChanged(surface: Surface) {
                 swapChain?.let { engine.destroySwapChain(it) }
-                val msaa = if (SwapChain.isMSAASwapChainSupported(engine, 4)) SwapChainFlags.CONFIG_MSAA_4_SAMPLES else 0L
+                val msaa = if (!noMsaa && SwapChain.isMSAASwapChainSupported(engine, 4)) SwapChainFlags.CONFIG_MSAA_4_SAMPLES else 0L
                 swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags or msaa)
                 displayHelper.attach(renderer, surfaceView.display)
             }

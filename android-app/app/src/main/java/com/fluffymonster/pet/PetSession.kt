@@ -97,11 +97,11 @@ class PetSession(
         Choreographer.getInstance().postFrameCallback(this)
         val raw = if (lastNanos == 0L) 1f / 60f else (nanos - lastNanos) * 1e-9f
         lastNanos = nanos
-        pacer.frame(raw)?.let(stage::setQuality)
+        pacer.frame(raw)?.let { if (!stage.experiment) stage.setQuality(it) }
         val began = System.nanoTime()
         director.update(raw.coerceIn(0.001f, 0.05f), android.os.SystemClock.uptimeMillis())
         pacer.work += System.nanoTime() - began
-        stage.render(nanos)
+        if (stage.render(nanos)) pacer.shown++
         director.headPixel(head)
         onHead(head[0], head[1])
         val now = System.currentTimeMillis()
@@ -133,6 +133,8 @@ class PetSession(
 /** Lowers fur quality when frames run long and raises it again only after a long calm stretch. */
 class FramePacer {
     var work = 0L
+    /** Frames that really reached the display; Filament skips when the GPU is behind. */
+    var shown = 0
     private var time = 0f
     private var frames = 0
     private var level = 0
@@ -144,7 +146,8 @@ class FramePacer {
         time += dt
         frames++
         if (time < 2f) return null
-        val fps = frames / time
+        val fps = shown / time
+        shown = 0
         val cpu = work / 1e6f / frames
         time = 0f
         frames = 0
