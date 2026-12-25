@@ -17,7 +17,7 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
-enum class Sound { HELLO, CURIOUS, COO, GIGGLE, SQUEAK, YUM, CHEW, YAWN, SNEEZE, HUFF, SIGH, SNORE, WHIMPER, POP, BOING, STEP, CHIME, LEVEL, WHOOSH }
+enum class Sound { HELLO, CURIOUS, COO, GIGGLE, SQUEAK, YUM, CHEW, YAWN, SNEEZE, HUFF, SIGH, SNORE, WHIMPER, POP, BOING, STEP, CHIME, LEVEL, WHOOSH, GROWL }
 
 /** Synthesised creature voice (glottal pulse through moving formants) with overlapping playback and a live purr. */
 class PetVoice(context: Context) {
@@ -127,6 +127,7 @@ class PetVoice(context: Context) {
         Sound.STEP -> List(3) { tone(0.09f) { t -> 60f + 100f * exp(-40f * t) } }
         Sound.CHIME -> List(2) { bells(floatArrayOf(1046f, 1318f, 1568f)) }
         Sound.LEVEL -> List(1) { bells(floatArrayOf(784f, 988f, 1175f, 1568f, 1976f)) }
+        Sound.GROWL -> List(2) { voice(0.85f, 95f + it * 12f, 62f, 0.15f, 0.55f, 13f, 0.18f) }
         Sound.WHOOSH -> List(2) { noise(0.35f, 0.06f, 5f) }
     }
 

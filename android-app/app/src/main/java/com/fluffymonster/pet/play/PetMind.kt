@@ -8,6 +8,8 @@ enum class Mood(val zh: String) {
     MISSING("好想你呀"),
     SLEEPING("呼…呼…"),
     SLEEPY("有点困困"),
+    HUNGRY("肚子好饿…"),
+    LONELY("怎么不理我呀"),
     BLISS("舒服得冒泡"),
     PLAYFUL("想玩！"),
     HAPPY("心情暖暖的"),
@@ -23,6 +25,8 @@ enum class Wish(val zh: String) {
     TREAT("肚子咕咕叫"), BALL("想顶球球！"), BUBBLES("想看泡泡"),
     HOLD_PAW("牵牵我的手"), PEEKABOO("来玩躲猫猫"), HUG("想要抱抱")
 }
+
+enum class Neglect { NONE, INVITING, LONELY, POUTING, DOZING }
 
 /** How a touch felt, which decides the reaction. */
 enum class Feel { NICE, LOVED, TICKLISH, RUFFLED, TOO_MUCH }
@@ -43,7 +47,8 @@ data class PetSave(
     val bestPop: Int = 0,
     val naps: Int = 0,
     val hugs: Int = 0,
-    val treats: Int = 0
+    val treats: Int = 0,
+    val energy: Float = 0.9f
 )
 
 /**
@@ -61,7 +66,7 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
         private set
     var arousal = 0f
         private set
-    var energy = 0.9f
+    var energy = save.energy
         private set
     var missing = 0f
         private set
@@ -87,7 +92,7 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
         val hours = if (save.lastSeen == 0L) 0f else (now - save.lastSeen) / 3_600_000f
         missing = if (hours > 4f) 1f else 0f
         joy = 0.55f
-        energy = if (hours > 0.5f) 1f else 0.8f
+        energy = (energy + hours * 2f).coerceAtMost(1f)
         val newDay = day != save.day
         save = save.copy(
             fullness = (save.fullness - hours.coerceAtLeast(0f) * 0.05f).coerceIn(0.15f, 1f),
@@ -98,7 +103,7 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
     }
 
     fun close(now: Long) {
-        save = save.copy(lastSeen = now)
+        save = save.copy(lastSeen = now, energy = energy)
     }
 
     fun tick(dt: Float, touching: Boolean) {
@@ -111,6 +116,7 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
             energy = (energy + dt * 0.02f).coerceAtMost(1f)
         } else {
             energy = (energy - dt * 0.0011f).coerceAtLeast(0.1f)
+            if (hungry && wish != Wish.TREAT) wish = Wish.TREAT
             if (wish == null) {
                 wishIn -= dt
                 if (wishIn < 0f) wish = chooseWish()
@@ -181,6 +187,23 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
         return loved
     }
 
+    val hungry get() = !asleep && save.fullness < 0.3f
+    val sleepy get() = !asleep && energy < 0.22f
+
+    /** Being left alone while the app is open. It only shows; it never costs bond. */
+    val neglect: Neglect
+        get() = when {
+            asleep || quiet < 22f -> Neglect.NONE
+            quiet < 45f -> Neglect.INVITING
+            quiet < 75f -> Neglect.LONELY
+            quiet < 110f -> Neglect.POUTING
+            else -> Neglect.DOZING
+        }
+
+    fun noticed() {
+        comfort()
+    }
+
     val full get() = save.fullness > 0.97f
 
     fun played(points: Float) {
@@ -236,6 +259,7 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
     fun wake() {
         asleep = false
         calm = 0.2f
+        quiet = 0f
     }
 
     /** Ends the reunion once the user has made contact. */
@@ -259,7 +283,9 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
             asleep -> Mood.SLEEPING
             missing > 0f -> Mood.MISSING
             calm > 0.5f -> Mood.BLISS
-            energy < 0.22f -> Mood.SLEEPY
+            sleepy -> Mood.SLEEPY
+            hungry -> Mood.HUNGRY
+            neglect >= Neglect.LONELY -> Mood.LONELY
             arousal > 0.35f || joy > 0.85f -> Mood.PLAYFUL
             quiet > 25f -> Mood.CURIOUS
             else -> Mood.HAPPY

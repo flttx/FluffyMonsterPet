@@ -47,6 +47,8 @@ class PetDirector(
 ) : TouchListener {
     companion object {
         const val TOY_Z = 0.36f
+        private const val YAWN = 1.5f
+        private const val MORNING = 4.6f
         val SCENES = listOf(
             SceneLook("午后", 1, floatArrayOf(0.455f, 0.315f, 0.195f), floatArrayOf(0.79f, 0.635f, 0.47f), floatArrayOf(0.805f, 0.655f, 0.495f), floatArrayOf(1f, 1f, 1f), 1f),
             SceneLook("晨露", 2, floatArrayOf(0.25f, 0.44f, 0.42f), floatArrayOf(0.58f, 0.75f, 0.66f), floatArrayOf(0.74f, 0.80f, 0.68f), floatArrayOf(0.98f, 1.02f, 1.0f), 0.9f),
@@ -111,6 +113,14 @@ class PetDirector(
     private var nosePokes = 0
     private var flush = 0f
     private var introStep = -1
+    private var left = Neglect.NONE
+    private var needIn = 2f
+    private var yawnTime = 0f
+    private var waking = 0f
+    private var tummy = 0f
+    private var peek = 0f
+    private var poutSide = 1f
+    private var soloPlay = false
     private var lastUi: PetUi? = null
     private var uiClock = 0f
     private var saidLove = mind.save.foundLove
@@ -137,7 +147,7 @@ class PetDirector(
         mind.tick(dt, contacts.isNotEmpty())
         intro()
         fingers(dt)
-        idle(dt)
+        if (!needs(dt)) idle(dt)
         toys(dt)
         express(dt)
         ambience(dt)
@@ -371,7 +381,10 @@ class PetDirector(
     }
 
     private fun reunite(): Boolean {
-        if (!mind.reunited()) return false
+        waking = 0f
+        val waited = left
+        left = Neglect.NONE
+        if (!mind.reunited()) return waited >= Neglect.LONELY && forgive(waited)
         rig.play(Clip.COMFORT, 0.35f)
         voice.play(Sound.WHIMPER, 0.7f)
         giggleIn = 1.6f
@@ -380,11 +393,102 @@ class PetDirector(
         return true
     }
 
+    private fun forgive(waited: Neglect): Boolean {
+        mind.noticed()
+        rig.play(Clip.COMFORT, 0.35f)
+        voice.play(Sound.COO)
+        giggleIn = 1.8f
+        sparks(Spark.HEART, 5)
+        toast(if (waited == Neglect.LONELY) "你终于理我啦" else "好吧，原谅你了")
+        return true
+    }
+
+    private fun yawn() {
+        yawnTime = YAWN
+        voice.play(Sound.YAWN, 0.8f)
+    }
+
+    /** Woken early it just yawns; after a full sleep it goes through the whole morning routine. */
     private fun wake() {
+        val rested = mind.energy > 0.6f
         mind.wake()
-        voice.play(Sound.YAWN)
-        rig.requestBlink()
+        left = Neglect.NONE
+        yawn()
         rig.bounce(-0.07f)
+        if (rested) waking = MORNING
+    }
+
+    /** Yawn, long stretch, shake the fur out, then say good morning. */
+    private fun morning(dt: Float) {
+        val before = waking
+        waking -= dt
+        fun at(mark: Float) = before > mark && waking <= mark
+        if (at(3.2f)) { voice.play(Sound.SIGH, 0.6f); rig.bounce(-0.16f) }
+        if (at(1.7f)) { rig.ruffle(0.8f, 0.4f, 0f); rig.flickEar(1, 2.4f); rig.flickEar(-1, 2.4f); voice.play(Sound.WHOOSH, 0.5f) }
+        if (at(0.9f)) { rig.play(Clip.WAVE, 0.3f); voice.play(Sound.HELLO); sparks(Spark.STAR, 4); toast("睡饱啦，早安！") }
+    }
+
+    /** Body needs and being left alone. Returns true while one of them owns the pet's behaviour. */
+    private fun needs(dt: Float): Boolean {
+        if (yawnTime > 0f) yawnTime -= dt
+        if (tummy > 0f) tummy -= dt
+        if (peek > 0f) peek -= dt
+        if (waking > 0f) { morning(dt); return true }
+        needIn -= dt
+        if (mind.asleep) {
+            left = Neglect.NONE
+            if (needIn < 0f) { needIn = 5f + Random.nextFloat() * 5f; rig.flickEar(if (Random.nextBoolean()) 1 else -1, 1.3f) }
+            return true
+        }
+        if (contacts.isNotEmpty() || rig.introPlaying || treat != null || eating > 0f || blowing || sulk > 0f || mind.missing > 0f) return false
+        if (ball.active && !soloPlay) return false
+
+        if (mind.sleepy) {
+            left = Neglect.NONE
+            if (mind.quiet > 13f && yawnTime <= 0f) { nod(); return true }
+            if (needIn < 0f) { needIn = 5.5f; yawn() }
+            return true
+        }
+        val stage = mind.neglect
+        if (stage != left) {
+            left = stage
+            needIn = 5f
+            when (stage) {
+                Neglect.NONE -> Unit
+                Neglect.INVITING -> if (mind.hungry) voice.play(Sound.WHIMPER, 0.5f) else invite()
+                Neglect.LONELY -> { ball.vanish(); soloPlay = false; voice.play(Sound.WHIMPER, 0.7f) }
+                Neglect.POUTING -> { poutSide = if (Random.nextBoolean()) 1f else -1f; voice.play(Sound.HUFF); rig.bounce(-0.05f) }
+                Neglect.DOZING -> { voice.play(Sound.SIGH, 0.7f); nod() }
+            }
+            return true
+        }
+        if (needIn < 0f) when {
+            stage == Neglect.POUTING -> { needIn = 5f + Random.nextFloat() * 2f; peek = 1.3f; rig.flickEar(poutSide.toInt(), 1.2f) }
+            mind.hungry -> {
+                needIn = 6f + Random.nextFloat() * 2f
+                tummy = 2.6f
+                voice.play(Sound.GROWL, 0.9f)
+                rig.bounce(0.05f)
+            }
+            stage == Neglect.LONELY -> { needIn = 8f; voice.play(Sound.WHIMPER, 0.5f); rig.requestBlink() }
+        }
+        return mind.hungry || stage >= Neglect.LONELY
+    }
+
+    private fun nod() {
+        snoreIn = 2f
+        mind.fallAsleep()
+        yawn()
+    }
+
+    /** Starts a game by itself; the ball can be grabbed at any moment. */
+    private fun invite() {
+        if (ball.active) return
+        soloPlay = true
+        ball.spawn(0.24f, 0.30f)
+        ball.release(0f, 0f, rig.head[0], rig.head[1])
+        voice.play(Sound.HELLO, 0.7f)
+        toast("它自己玩起了球，想和你一起")
     }
 
     private fun grant(w: Wish) {
@@ -439,10 +543,18 @@ class PetDirector(
         }
         flush *= exp(-0.7f * dt)
 
+        val pouting = c == null && left == Neglect.POUTING && peek <= 0f
+        val lonely = c == null && left >= Neglect.LONELY
+        val hungry = c == null && mind.hungry && foodNear < 0.05f
+        // Yawns and stretches swell and settle rather than switching on.
+        val yawning = if (yawnTime > 0f) sin(PI.toFloat() * yawnTime / YAWN) else 0f
+        val stretching = if (waking in 1.7f..3.4f) sin(PI.toFloat() * (waking - 1.7f) / 1.7f) else 0f
+
         // Nuzzle: the head pushes back into the hand, which is what makes petting feel reciprocated.
         val melt = 0.55f + 0.45f * calm
         rig.nuzzleRoll = when {
             sulk > 0f -> 4f * sulkSide
+            pouting -> 5f * poutSide
             part == BodyPart.CHEEK || part == BodyPart.EAR -> -13f * side * melt
             part == BodyPart.CHIN -> 5f * sin(t * 1.3f)
             part == BodyPart.CROWN || part == BodyPart.FOREHEAD -> 5f * sin(t * 1.7f) * calm
@@ -452,9 +564,9 @@ class PetDirector(
             BodyPart.CHIN -> -15f * melt
             BodyPart.CROWN -> 9f * melt
             BodyPart.FOREHEAD -> 6f * melt
-            else -> 0f
+            else -> if (tummy > 0f) 15f else if (pouting) 9f else if (mind.sleepy) 7f + 9f * sin(t * 1.1f).coerceAtLeast(0f) else 0f
         }
-        rig.nuzzleYaw = if (sulk > 0f) 30f * sulkSide else if (part == BodyPart.CHEEK) -7f * side else 0f
+        rig.nuzzleYaw = if (sulk > 0f) 30f * sulkSide else if (pouting) 34f * poutSide else if (part == BodyPart.CHEEK) -7f * side else 0f
         rig.bodyLeanX = when (part) {
             BodyPart.BODY, BodyPart.ARM -> -4f * side
             BodyPart.EAR, BodyPart.CHEEK -> -2.5f * side
@@ -472,32 +584,35 @@ class PetDirector(
             if ((pawHeld % 1f) < dt) { voice.buzz(24L, 60); if (pawHeld > 0.5f) spark(Spark.HEART, c.hit) }
         } else {
             pawHeld = 0f
-            rig.pawLift.fill(0f)
+            rig.pawLift.fill(stretching)
         }
 
         val near = foodNear
         val stroking = c != null && strokePart != null && part?.isHead == true
         rig.lidTarget = when {
             sleep || eyesHeld -> 1f
+            yawning > 0f || stretching > 0f -> maxOf(yawning, stretching)
             sulk > 0f -> 0.42f
             stroking && strokeFeel == Feel.LOVED -> 0.55f + 0.45f * calm
             stroking -> 0.25f + 0.75f * calm
             calm > 0.5f -> 0.35f * calm
-            mind.mood == Mood.SLEEPY -> 0.35f
+            mind.sleepy -> 0.48f + 0.3f * sin(t * 1.1f).coerceAtLeast(0f)
+            pouting -> 0.35f
             else -> 0f
         }
         rig.drowsy += ((if (sleep) 1f else 0f) - rig.drowsy) * (1f - exp(-1.4f * dt))
         rig.breathRate = if (sleep) 0.55f else 1f - 0.3f * calm + 0.7f * mind.arousal
-        rig.smile = maxOf(calm, mind.joy * 0.7f, if (pawHeld > 0f) 0.9f else 0f) * if (sulk > 0f) 0f else 1f
+        rig.smile = maxOf(calm, mind.joy * 0.7f, if (pawHeld > 0f) 0.9f else 0f) * if (sulk > 0f || lonely || hungry) 0f else 1f
         rig.brow = if (near > 0.2f || pawHeld > 0f) 0.8f else 0.35f * mind.joy
-        rig.puff = if (sulk > 0f) 1f else if (eating > 0f) 0.5f + 0.5f * sin(t * 20f) else 0.3f * calm
-        rig.mouthOpen = if (eating > 0f) 0f else if (near > 0.05f) near else 0f
-        rig.sadFace = if (mind.missing > 0f && c == null) 0.7f else 0f
+        rig.puff = if (sulk > 0f || pouting) 1f else if (eating > 0f) 0.5f + 0.5f * sin(t * 20f) else 0.3f * calm
+        rig.mouthOpen = if (eating > 0f) 0f else maxOf(if (near > 0.05f) near else 0f, yawning * 0.95f)
+        rig.sadFace = if (c != null) 0f else if (mind.missing > 0f || left == Neglect.LONELY) 0.7f else if (hungry) 0.6f else 0f
         rig.tremble = calm * if (c != null) 0.9f else 0.35f
         rig.wag = (0.15f + 0.55f * mind.joy + 0.5f * mind.arousal + near * 0.4f).coerceAtMost(1f) * if (sleep) 0.1f else 1f
         rig.idle = when {
-            sleep || mind.mood == Mood.SLEEPY -> Clip.IDLE_CALM
-            mind.missing > 0f -> Clip.IDLE_LONELY
+            sleep || mind.sleepy -> Clip.IDLE_CALM
+            mind.missing > 0f || left == Neglect.LONELY -> Clip.IDLE_LONELY
+            pouting || hungry -> Clip.IDLE_CALM
             c != null && calm > 0.2f -> Clip.IDLE_CALM
             else -> Clip.IDLE_HAPPY
         }
@@ -521,7 +636,7 @@ class PetDirector(
                 project(rig.head[0] + 0.16f, rig.head[1] + 0.16f, 0.1f)
                 spark(Spark.SLEEP, s[0], s[1], 1)
             }
-            if (mind.energy > 0.97f && mind.quiet > 20f) wake()
+            if (mind.energy > 0.97f) wake()
         }
 
         val k = 1f - exp(-6f * dt)
@@ -533,7 +648,7 @@ class PetDirector(
         }
         stage.pupil += (wantPupil - stage.pupil) * k
         stage.sparkle += ((if (mind.joy > 0.8f || near > 0f) 0.9f else 0.15f) - stage.sparkle) * k * 0.5f
-        stage.wet += ((if (mind.missing > 0f) 1f else 0f) - stage.wet) * k * 0.4f
+        stage.wet += ((if (mind.missing > 0f) 1f else if (lonely) 0.7f else 0f) - stage.wet) * k * 0.4f
         stage.blush += ((0.3f + 0.35f * calm + 0.45f * flush) - stage.blush) * k
     }
 
@@ -542,6 +657,8 @@ class PetDirector(
         val bubble = bubbles.filter { it.toy.visible }.minByOrNull { hypot(it.toy.x - rig.head[0], it.toy.y - rig.head[1]) }
         when {
             sulk > 0f -> look(sulkSide * 1.6f, 0.4f, 1.2f)
+            c == null && tummy > 0f -> look(0f, 0.22f, 0.7f)
+            c == null && left == Neglect.POUTING && peek <= 0f -> look(poutSide * 1.6f, 0.3f, 1.0f)
             treat != null && eating <= 0f -> look(stage.food.x, stage.food.y, 0.75f)
             ball.active && ball.idle < 6f -> look(ball.x, ball.y, 0.80f)
             c != null && !c.hit.part.isHead -> look(c.hit.x * 1.3f, c.hit.y, c.hit.z + 0.35f)
@@ -571,9 +688,9 @@ class PetDirector(
             2, 3 -> lookAside((Random.nextFloat() - 0.5f) * 2.4f, 0.5f + Random.nextFloat() * 0.8f, 1.4f)
             4 -> { rig.play(Clip.WAVE, 0.35f); voice.play(Sound.HELLO, 0.6f) }
             5 -> { lookAside(0f, 0.12f, 1.2f); voice.play(Sound.CURIOUS, 0.4f) }
-            6 -> if (mind.energy < 0.4f) voice.play(Sound.YAWN, 0.6f) else { rig.bounce(0.10f); voice.play(Sound.COO, 0.5f) }
+            6 -> if (mind.energy < 0.4f) yawn() else { rig.bounce(0.10f); voice.play(Sound.COO, 0.5f) }
             7 -> { rig.ruffle(0.4f, 0.2f, 0f); gust = 0.012f }
-            else -> if (mind.quiet > 40f && mind.energy < 0.5f) { snoreIn = 2f; mind.fallAsleep(); voice.play(Sound.YAWN, 0.7f) } else rig.requestBlink()
+            else -> rig.requestBlink()
         }
     }
 
@@ -606,8 +723,17 @@ class PetDirector(
 
     // ---- Toys -------------------------------------------------------------------------------------------------
 
+    /** Reaching for a toy counts as attention. */
+    private fun attend() {
+        mind.noticed()
+        left = Neglect.NONE
+        waking = 0f
+        soloPlay = false
+    }
+
     fun takeTreat(kind: Treat, x: Float, y: Float) {
         if (mind.asleep) wake()
+        attend()
         treat = kind
         foodHeld = true
         foodAge = 0f
@@ -659,6 +785,7 @@ class PetDirector(
 
     fun takeBall(x: Float, y: Float) {
         if (mind.asleep) wake()
+        attend()
         stage.unproject(x, y, TOY_Z, p)
         ball.spawn(p[0], p[1])
         gripV.fill(0f)
@@ -684,6 +811,7 @@ class PetDirector(
     override fun onToyDown(id: Int, x: Float, y: Float): Boolean {
         if (popAt(x, y)) { grips[id] = Grip.POP; return true }
         if (ball.active && !ball.held && touches(ball.x, ball.y, stage.ball.radius, x, y, 1.9f)) {
+            attend()
             ball.grab()
             gripV.fill(0f)
             grips[id] = Grip.BALL
@@ -787,8 +915,7 @@ class PetDirector(
                 voice.play(Sound.BOING, 0.9f, 1f + 0.03f * ball.rally.coerceAtMost(12))
                 if (ball.rally % 3 == 0) voice.play(Sound.GIGGLE, 0.7f) else voice.play(Sound.SQUEAK, 0.4f)
                 voice.buzz(20L, 100)
-                mind.played(0.8f)
-                mind.rally(ball.rally)
+                if (!soloPlay) { mind.played(0.8f); mind.rally(ball.rally) }
                 project(ball.x, ball.y, TOY_Z)
                 spark(Spark.STAR, s[0], s[1], 2)
                 if (ball.rally >= 3) grant(Wish.BALL)
@@ -801,7 +928,7 @@ class PetDirector(
             BallEvent.WALL -> voice.play(Sound.STEP, 0.4f)
             BallEvent.NONE -> Unit
         }
-        if (ball.active && !ball.held && ball.idle > 12f) ball.vanish()
+        if (ball.active && !ball.held && ball.idle > 12f) { ball.vanish(); soloPlay = false }
         stage.ball.apply {
             visible = ball.active
             x = ball.x; y = ball.y; z = TOY_Z; radius = 0.062f
@@ -894,7 +1021,7 @@ class PetDirector(
         val sv = mind.save
         val ui = PetUi(
             mind.mood, mind.level, (mind.levelProgress * 100).toInt() / 100f, mind.wish, if (ball.active) ball.rally else 0, combo,
-            sv.copy(bond = 0f, fullness = (sv.fullness * 20).toInt() / 20f), scene
+            sv.copy(bond = 0f, energy = 0f, lastSeen = 0L, fullness = (sv.fullness * 20).toInt() / 20f), scene
         )
         if (ui != lastUi) { lastUi = ui; onUi(ui) }
     }

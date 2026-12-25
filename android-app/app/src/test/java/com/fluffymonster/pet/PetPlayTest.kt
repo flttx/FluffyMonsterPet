@@ -1,9 +1,13 @@
 package com.fluffymonster.pet
 
 import com.fluffymonster.pet.play.BallEvent
+import com.fluffymonster.pet.play.Mood
+import com.fluffymonster.pet.play.Neglect
 import com.fluffymonster.pet.play.PetMind
 import com.fluffymonster.pet.play.PetSave
 import com.fluffymonster.pet.play.RallyBall
+import com.fluffymonster.pet.play.Treat
+import com.fluffymonster.pet.play.Wish
 import com.fluffymonster.pet.touch.BodyPart
 import com.fluffymonster.pet.touch.TouchController
 import com.fluffymonster.pet.touch.TouchHit
@@ -117,6 +121,39 @@ class PetPlayTest {
         assertTrue(mind.reunited())
         assertTrue(mind.save.bond > 50f)
         assertFalse(mind.reunited())
+    }
+
+    @Test
+    fun beingIgnoredEscalatesButNeverCostsBond() {
+        val mind = PetMind(PetSave(1, bond = 50f, fullness = 1f))
+        val seen = LinkedHashSet<Neglect>()
+        for (i in 0 until 120) { mind.tick(1f, false); seen += mind.neglect }
+        assertEquals(Neglect.entries.toList(), seen.toList())
+        assertEquals(50f, mind.save.bond, 0f)
+        mind.noticed()
+        assertEquals(Neglect.NONE, mind.neglect)
+    }
+
+    @Test
+    fun hungerAsksForFoodAndOneTreatSettlesIt() {
+        val mind = PetMind(PetSave(1, fullness = 0.12f))
+        mind.tick(0.1f, false)
+        assertEquals(Mood.HUNGRY, mind.mood)
+        assertEquals(Wish.TREAT, mind.wish)
+        mind.eat(Treat.BERRY)
+        assertFalse(mind.hungry)
+    }
+
+    @Test
+    fun aTiredPetSleepsUntilRested() {
+        val mind = PetMind(PetSave(1, energy = 0.15f))
+        assertTrue(mind.sleepy)
+        mind.fallAsleep()
+        for (i in 0 until 60) mind.tick(1f, false)
+        assertTrue(mind.energy > 0.97f)
+        mind.wake()
+        assertFalse(mind.sleepy)
+        assertEquals(Neglect.NONE, mind.neglect)
     }
 
     @Test
