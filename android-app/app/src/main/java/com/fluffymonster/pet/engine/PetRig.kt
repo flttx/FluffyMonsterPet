@@ -336,7 +336,7 @@ class PetRig(asset: FilamentAsset, private val tm: TransformManager, private val
             val full = angleBetween(pose.closed, pose.open)
             val have = (angle / full).coerceIn(0f, 1f)
             if (close > have) {
-                slerp(pose.open, pose.closed, ease(close), q)
+                slerp(pose.open, pose.closed, ease(close) * LID_OVERLAP, q)
                 writeRotation(local, q)
                 tm.setTransform(bone.inst, local)
             }
@@ -466,5 +466,10 @@ class PetRig(asset: FilamentAsset, private val tm: TransformManager, private val
         val wa = if (sn < 1e-4f) 1f - u else sin((1f - u) * th) / sn
         val wb = (if (sn < 1e-4f) u else sin(u * th) / sn) * sign
         for (i in 0..3) out[i] = p[i] * wa + q[i] * wb
+    }
+
+    private companion object {
+        /** Slightly past the authored pose so the two lids meet without a sliver of eye. */
+        const val LID_OVERLAP = 1.12f
     }
 }

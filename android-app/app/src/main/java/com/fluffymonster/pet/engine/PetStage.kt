@@ -229,7 +229,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         val sphere = sphere(24, 16)
         bubbleMaterial = material("toy_bubble").apply { setParameter("time", 0f) }
         bubbles = List(BUBBLES) { toy(sphere, bubbleMaterial, 6) }
-        ball = toy(sphere, toyFood(0.93f, 0.28f, 0.26f, 0.8f), 4)
+        ball = toy(sphere, toyFood(0.72f, 0.045f, 0.04f, 0.6f), 4)
         food = toy(sphere, toyFood(0.80f, 0.10f, 0.16f, 1f), 4)
         val crumb = toyFood(0.85f, 0.42f, 0.18f, 0.2f)
         crumbs = List(10) { toy(sphere, crumb, 4) }
@@ -517,7 +517,13 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         }
     }
 
+    /** A fingertip is wide: when its centre just misses the silhouette, its edge still counts. */
     fun pick(px: Float, py: Float): TouchHit? {
+        val r = minOf(viewWidth, viewHeight) * 0.038f
+        return pickPoint(px, py) ?: pickPoint(px + r, py) ?: pickPoint(px - r, py) ?: pickPoint(px, py + r) ?: pickPoint(px, py - r)
+    }
+
+    private fun pickPoint(px: Float, py: Float): TouchHit? {
         ray(px, py)
         return picker.pick(rays.copyOfRange(0, 3), rays.copyOfRange(3, 6))
     }

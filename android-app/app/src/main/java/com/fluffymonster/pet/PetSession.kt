@@ -47,7 +47,6 @@ class PetSession(
     var onHead: (Float, Float) -> Unit = { _, _ -> }
 
     init {
-        mind.open(System.currentTimeMillis(), LocalDate.now().toEpochDay())
         director = PetDirector(stage, mind, voice, onSpark, onToast, onUi)
         director.scene = store.scene
         director.snapScene()

@@ -5,6 +5,8 @@ import kotlin.math.hypot
 interface TouchListener {
     /** Return true when a toy claimed the finger; it then receives the toy callbacks only. */
     fun onToyDown(id: Int, x: Float, y: Float): Boolean
+    /** Return true when a moving finger ran into a toy; it stops petting and becomes a toy finger. */
+    fun onSweep(id: Int, x: Float, y: Float): Boolean
     fun onToyMove(id: Int, x: Float, y: Float, dt: Float)
     fun onToyUp(id: Int, x: Float, y: Float)
 
@@ -86,6 +88,13 @@ class TouchController(
             return
         }
         f.travel += dist
+        if (f.travel > SLOP && listener.onSweep(id, x, y)) {
+            if (f.holding) endHold(f, now)
+            if (f.startedOnPet) listener.onRelease(id)
+            f.hit = null
+            f.toy = true
+            return
+        }
         val backgroundOnly = fingers.values.none { it.startedOnPet || it.toy }
         if (backgroundOnly) {
             if (fingers.size >= 2) {

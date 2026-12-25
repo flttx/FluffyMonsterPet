@@ -1,0 +1,124 @@
+package com.fluffymonster.pet
+
+import com.fluffymonster.pet.play.BallEvent
+import com.fluffymonster.pet.play.PetMind
+import com.fluffymonster.pet.play.PetSave
+import com.fluffymonster.pet.play.RallyBall
+import com.fluffymonster.pet.touch.BodyPart
+import com.fluffymonster.pet.touch.TouchController
+import com.fluffymonster.pet.touch.TouchHit
+import com.fluffymonster.pet.touch.TouchListener
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PetPlayTest {
+    private class Log : TouchListener {
+        val events = ArrayList<String>()
+        override fun onToyDown(id: Int, x: Float, y: Float) = false
+        var bubbleAt = Float.NaN
+        override fun onSweep(id: Int, x: Float, y: Float) = (x > bubbleAt).also { if (it) events += "pop" }
+        override fun onToyMove(id: Int, x: Float, y: Float, dt: Float) = Unit
+        override fun onToyUp(id: Int, x: Float, y: Float) = Unit
+        override fun onContact(id: Int, hit: TouchHit) { events += "contact" }
+        override fun onRelease(id: Int) { events += "release" }
+        override fun onTap(hit: TouchHit, x: Float, y: Float, count: Int) { events += "tap$count" }
+        override fun onHold(id: Int, hit: TouchHit) { events += "hold" }
+        override fun onHoldEnd(part: BodyPart, seconds: Float) { events += "holdEnd" }
+        override fun onStroke(id: Int, hit: TouchHit, dx: Float, dy: Float, distance: Float, speed: Float, grain: Float) { events += "stroke" }
+        override fun onScratch(hit: TouchHit, x: Float, y: Float) { events += "scratch" }
+        override fun onHug(left: BodyPart, right: BodyPart) { events += "hug" }
+        override fun onOrbit(dx: Float) { events += "orbit" }
+        override fun onPinch(scale: Float) { events += "pinch" }
+        override fun onBackgroundTap(x: Float, y: Float) { events += "background" }
+    }
+
+    private val log = Log()
+
+    /** The pet fills x 200..800; everything else is background. */
+    private val touch = TouchController({ x, y ->
+        if (x in 200f..800f) TouchHit(BodyPart.CHEEK, x, y, 0f, 0f, 0f, 1f, if (x < 500f) -1 else 1) else null
+    }, log).apply { resize(1000, 1600) }
+
+    @Test
+    fun tapsCountUpOnlyInTheSamePlace() {
+        for ((i, x) in listOf(400f, 405f, 700f).withIndex()) {
+            touch.down(0, x, 500f, i * 200L)
+            touch.up(0, x, 500f, i * 200L + 60L)
+        }
+        assertEquals(listOf("tap1", "tap2", "tap1"), log.events.filter { it.startsWith("tap") })
+    }
+
+    @Test
+    fun stillFingerHoldsAndIsNotATap() {
+        touch.down(0, 400f, 500f, 0L)
+        touch.tick(500L)
+        touch.up(0, 400f, 500f, 900L)
+        assertEquals(listOf("contact", "hold", "holdEnd", "release"), log.events)
+    }
+
+    @Test
+    fun rubbingBackAndForthScratches() {
+        touch.down(0, 400f, 500f, 0L)
+        for (i in 1..40) touch.move(0, if ((i / 5) % 2 == 0) 400f + i % 5 * 20f else 480f - i % 5 * 20f, 500f, i * 16L)
+        assertTrue("scratch" in log.events)
+    }
+
+    @Test
+    fun aPettingFingerThatMeetsABubbleStopsPetting() {
+        log.bubbleAt = 450f
+        touch.down(0, 400f, 500f, 0L)
+        for (i in 1..8) touch.move(0, 400f + i * 15f, 500f, i * 16L)
+        touch.up(0, 520f, 500f, 200L)
+        assertEquals(listOf("release", "pop"), log.events.takeLast(2).sorted().reversed())
+        assertFalse(log.events.any { it.startsWith("tap") })
+    }
+
+    @Test
+    fun oneFingerOnEachSideHugs() {
+        touch.down(0, 300f, 500f, 0L)
+        touch.down(1, 700f, 500f, 30L)
+        touch.tick(320L)
+        touch.tick(340L)
+        assertEquals(1, log.events.count { it == "hug" })
+    }
+
+    @Test
+    fun backgroundDragOrbitsAndNeverPets() {
+        touch.down(0, 50f, 500f, 0L)
+        for (i in 1..10) touch.move(0, 50f + i * 40f, 500f, i * 16L)
+        touch.up(0, 450f, 500f, 200L)
+        assertTrue(log.events.isNotEmpty() && log.events.all { it == "orbit" })
+    }
+
+    @Test
+    fun twoBackgroundFingersPinch() {
+        touch.down(0, 100f, 500f, 0L)
+        touch.down(1, 900f, 500f, 10L)
+        touch.move(0, 50f, 500f, 30L)
+        assertEquals(listOf("pinch"), log.events)
+    }
+
+    @Test
+    fun absenceNeverCostsBondAndEarnsAReunion() {
+        val mind = PetMind(PetSave(1, bond = 50f, lastSeen = 1L, fullness = 1f))
+        mind.open(48L * 3_600_000L, 2L)
+        assertTrue(mind.missing > 0f)
+        assertEquals(50f, mind.save.bond, 0f)
+        assertTrue(mind.reunited())
+        assertTrue(mind.save.bond > 50f)
+        assertFalse(mind.reunited())
+    }
+
+    @Test
+    fun aThrownBallReachesTheHeadAndComesBack() {
+        val ball = RallyBall()
+        ball.spawn(0.2f, 0.4f)
+        ball.release(0f, 0.5f, 0f, 0.65f)
+        var headed = false
+        for (i in 0 until 300) if (ball.step(1f / 60f, 0f, 0.65f, 0.1f) == BallEvent.HEADED) { headed = true; break }
+        assertTrue(headed)
+        assertEquals(1, ball.rally)
+    }
+}

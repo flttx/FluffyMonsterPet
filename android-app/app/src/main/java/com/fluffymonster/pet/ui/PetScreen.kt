@@ -194,7 +194,7 @@ fun PetScreen() {
         }
 
         if (ui.rally > 0 || ui.combo > 1) {
-            Counter(if (ui.rally > 0) ui.rally else ui.combo, if (ui.rally > 0) "连顶" else "连戳", ink, Modifier.align(Alignment.TopCenter).padding(top = 98.dp))
+            Counter(if (ui.rally > 0) ui.rally else ui.combo, if (ui.rally > 0) "连顶" else "连戳", ink, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
         }
 
         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {

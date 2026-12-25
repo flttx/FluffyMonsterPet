@@ -167,7 +167,6 @@ class PetDirector(
     // ---- Touch ------------------------------------------------------------------------------------------------
 
     override fun onContact(id: Int, hit: TouchHit) {
-        android.util.Log.d("PetTouch", "contact $id ${hit.part} ${hit.side}")
         val slot = if (contacts.values.any { it.slot == 0 }) 1 else 0
         if (contacts.size >= 2) return
         contacts[id] = Contact(slot, hit)
@@ -203,7 +202,6 @@ class PetDirector(
         }
         if (reunite()) return
         val feel = mind.stroke(hit.part, distance, speed, grain)
-        if (feel != strokeFeel || strokePart != hit.part) android.util.Log.d("PetTouch", "stroke ${hit.part} $feel grain=$grain orbit=${stage.orbit}")
         strokeFeel = feel
         strokePart = hit.part
         strokeClock += distance
@@ -232,14 +230,12 @@ class PetDirector(
     }
 
     override fun onScratch(hit: TouchHit, x: Float, y: Float) {
-        android.util.Log.d("PetTouch", "scratch ${hit.part}")
         if (mind.asleep) return
         mind.tickled(hit.part)
         if (mind.arousal > 1.05f) tooMuch(hit) else giggle(hit)
     }
 
     override fun onTap(hit: TouchHit, x: Float, y: Float, count: Int) {
-        android.util.Log.d("PetTouch", "tap ${hit.part} x$count")
         ring(x, y)
         if (mind.asleep) {
             wake()
@@ -281,7 +277,6 @@ class PetDirector(
     }
 
     override fun onHold(id: Int, hit: TouchHit) {
-        android.util.Log.d("PetTouch", "hold ${hit.part}")
         contacts[id]?.held = true
         if (mind.asleep || reunite()) return
         when (hit.part) {
@@ -293,7 +288,6 @@ class PetDirector(
     }
 
     override fun onHoldEnd(part: BodyPart, seconds: Float) {
-        android.util.Log.d("PetTouch", "holdEnd $part $seconds")
         if (pawHeld > 0f) pawHeld = 0f
         if (eyesHeld) {
             eyesHeld = false
@@ -309,7 +303,6 @@ class PetDirector(
     }
 
     override fun onHug(left: BodyPart, right: BodyPart) {
-        android.util.Log.d("PetTouch", "hug $left $right")
         if (mind.asleep || hugTime > 0f) return
         hugTime = 2.4f
         sulk = 0f
@@ -334,7 +327,6 @@ class PetDirector(
     }
 
     override fun onBackgroundTap(x: Float, y: Float) {
-        android.util.Log.d("PetTouch", "background $x $y")
         ring(x, y)
         stage.unproject(x, y, 1.0f, p)
         lookAside(p[0], p[1], 1.6f)
@@ -344,7 +336,6 @@ class PetDirector(
     }
 
     private fun giggle(hit: TouchHit) {
-        android.util.Log.d("PetTouch", "giggle")
         if (rig.clip == Clip.TICKLE && rig.clipTime < 1.2f) return
         rig.play(Clip.TICKLE, 0.16f, restart = true)
         voice.play(Sound.GIGGLE)
@@ -397,7 +388,6 @@ class PetDirector(
     }
 
     private fun grant(w: Wish) {
-        android.util.Log.d("PetTouch", "grant $w wish=${mind.wish}")
         if (!mind.grant(w)) return
         voice.play(Sound.CHIME, 0.8f)
         voice.buzz(35L, 110)
@@ -642,7 +632,6 @@ class PetDirector(
     private fun mouthDistance() = hypot(stage.food.x - rig.mouth[0], stage.food.y - rig.mouth[1])
 
     private fun eat() {
-        android.util.Log.d("PetTouch", "eat")
         val kind = treat ?: return
         treat = null
         foodHeld = false
@@ -685,7 +674,6 @@ class PetDirector(
     }
 
     fun throwBall() {
-        android.util.Log.d("PetTouch", "throw")
         if (!ball.held) return
         ball.release(gripV[0], gripV[1], rig.head[0], rig.head[1])
         gripV.fill(0f)
@@ -707,6 +695,12 @@ class PetDirector(
             return true
         }
         return false
+    }
+
+    override fun onSweep(id: Int, x: Float, y: Float): Boolean {
+        if (!popAt(x, y)) return false
+        grips[id] = Grip.POP
+        return true
     }
 
     override fun onToyMove(id: Int, x: Float, y: Float, dt: Float) {
@@ -741,7 +735,6 @@ class PetDirector(
     }
 
     private fun pop(b: Drift, byUser: Boolean) {
-        android.util.Log.d("PetTouch", "pop user=$byUser combo=$combo")
         b.toy.visible = false
         project(b.toy.x, b.toy.y, b.toy.z)
         spark(Spark.RING, s[0], s[1], 1)
@@ -788,7 +781,6 @@ class PetDirector(
         // Ball
         when (ball.step(dt, rig.head[0], rig.head[1], (Random.nextFloat() - 0.5f) * 0.46f)) {
             BallEvent.HEADED -> {
-                android.util.Log.d("PetTouch", "headed rally=${ball.rally}")
                 rig.bounce(0.13f)
                 rig.requestBlink()
                 stage.ball.squash = 0.35f
