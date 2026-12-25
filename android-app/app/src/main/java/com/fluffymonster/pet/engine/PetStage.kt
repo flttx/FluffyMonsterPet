@@ -48,6 +48,8 @@ class StageAssets(context: Context) {
     val model = read("models/fluffy_monster.glb")
     val coat = read("models/coat.bin")
     val room = RoomData(assets)
+    /** Written by scripts/build_lens_lod.py: body, shell, then the room parts in order. */
+    val lensLod = read("models/lens_lod.bin").apply { int }
     val furVolume = read("textures/fur_volume.bin")
     val face = FaceTracks(assets.open("models/face_tracks.json").bufferedReader().readText())
 
@@ -139,6 +141,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     private val shells = ArrayList<Int>()
     private val shellInstances = ArrayList<MaterialInstance>()
     private var lightfield: Lightfield? = null
+    private val detail = ArrayList<Detail>()
     private lateinit var weave: MaterialInstance
     private var weaveQuad = 0
     private var quality = 0
@@ -182,6 +185,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
             field = v
             lightfield?.destroy()
             lightfield = v?.let { Lightfield(engine, scene, weave, weaveQuad, it) }
+            for (d in detail) d.use(light = v != null)
             if (viewWidth > 1) {
                 applyResolution()
                 placeLens(viewWidth, viewHeight)
@@ -278,7 +282,8 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         textures.add(volume)
         val tiled = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_NEAREST, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
 
-        surface(bodyBuffer, coat.bodyIndices, listOf(material("pet_body"))) { 7 }
+        val body = surface(bodyBuffer, coat.bodyIndices, listOf(material("pet_body"))) { 7 }
+        detail += Detail(body, bodyBuffer, coat.bodyIndices.size, lod())
         val shellMaterial = compile("pet_fur_shell")
         shellInstances += List(SHELLS) { i ->
             newInstance(shellMaterial).apply {
@@ -289,6 +294,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
             }
         }
         shells += surface(furBuffer, coat.shellIndices, shellInstances) { SHELLS - 1 - it }
+        detail += Detail(shells, furBuffer, coat.shellIndices.size, lod())
         val lids = material("pet_lid").also { it.setCullingMode(Material.CullingMode.NONE) }
         val cavity = material("pet_mouth").also { it.setParameter("tongue", 0f) }
         val tongue = material("pet_mouth").also { it.setParameter("tongue", 1f) }
@@ -316,10 +322,34 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         }
     }
 
-    private fun surface(vb: VertexBuffer, idx: ShortArray, looks: List<MaterialInstance>, priority: (Int) -> Int): List<Int> {
+    /** The same vertices with fewer triangles, for eyes too small to show the difference. */
+    private inner class Detail(val entities: List<Int>, val vertices: VertexBuffer, val fullCount: Int, light: ShortArray) {
+        private val full = indexBuffers.last()
+        private val lightCount = light.size
+        private val lighter = indexBuffer(light)
+
+        fun use(light: Boolean) {
+            val rm = engine.renderableManager
+            for (e in entities) rm.setGeometryAt(rm.getInstance(e), 0, RenderableManager.PrimitiveType.TRIANGLES, vertices,
+                if (light) lighter else full, 0, if (light) lightCount else fullCount)
+        }
+    }
+
+    private fun lod(): ShortArray {
+        val d = assets.lensLod
+        val n = d.int
+        return ShortArray(n) { d.short }.also { if (n % 2 == 1) d.short }
+    }
+
+    private fun indexBuffer(idx: ShortArray): IndexBuffer {
         val ib = IndexBuffer.Builder().indexCount(idx.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
         ib.setBuffer(engine, shorts(idx))
         indexBuffers += ib
+        return ib
+    }
+
+    private fun surface(vb: VertexBuffer, idx: ShortArray, looks: List<MaterialInstance>, priority: (Int) -> Int): List<Int> {
+        val ib = indexBuffer(idx)
         // Outermost fur draws first so depth testing rejects the layers it hides.
         return looks.mapIndexed { i, mi ->
             val e = EntityManager.get().create()
@@ -364,6 +394,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
             engine.transformManager.create(e)
             scene.addEntity(e)
             entities += e
+            detail += Detail(listOf(e), vb, part.indexCount, lod())
             if (part.name != "room") props[part.name] = Prop(e, part.pivot)
         }
     }

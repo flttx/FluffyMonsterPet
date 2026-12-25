@@ -23,6 +23,7 @@ OUT = ROOT / "android-app/app/src/main/assets"
 BODY_TRIS = 17000
 SHELL_TRIS = 6000
 HIT_TRIS = 1800
+EYE_TRIS = 500
 rng = np.random.default_rng(17329)
 
 DTYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
@@ -195,19 +196,24 @@ def main():
         if n["mesh"] not in remap:
             prims = []
             for sp in src["primitives"]:
+                ind = g.accessor(sp["indices"]).ravel().astype(np.uint32)
+                if n["name"].startswith("MonsterEye_"):
+                    # Eyes are shaded per pixel from the normal; five views of dense spheres are not free.
+                    p0, n0 = (g.accessor(sp["attributes"][k]) for k in ("POSITION", "NORMAL"))
+                    ind = simplify(ind, p0, n0, [0.02] * 3, EYE_TRIS)
+                used, ind = np.unique(ind, return_inverse=True)
                 a = {}
                 for k, v in sp["attributes"].items():
                     if k not in ("POSITION", "NORMAL", "JOINTS_0", "WEIGHTS_0"):
                         continue
-                    arr = g.accessor(v)
+                    arr = g.accessor(v)[used]
                     if k == "WEIGHTS_0":
                         a[k] = w.add(quantized_weights(arr), 5121, "VEC4", 34962, True)
                     elif k == "JOINTS_0":
                         a[k] = w.add(arr.astype(np.uint8), 5121, "VEC4", 34962)
                     else:
                         a[k] = w.add(arr.astype(np.float32), 5126, "VEC3", 34962, minmax=k == "POSITION")
-                ind = g.accessor(sp["indices"]).ravel().astype(np.uint16)
-                prims.append({"attributes": a, "indices": w.add(ind, 5123, "SCALAR", 34963), "material": 0})
+                prims.append({"attributes": a, "indices": w.add(ind.astype(np.uint16), 5123, "SCALAR", 34963), "material": 0})
             meshes.append({"name": src["name"], "primitives": prims})
             remap[n["mesh"]] = len(meshes) - 1
         n["mesh"] = remap[n["mesh"]]

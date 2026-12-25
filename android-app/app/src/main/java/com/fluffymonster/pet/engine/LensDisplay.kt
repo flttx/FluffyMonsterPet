@@ -58,7 +58,7 @@ class Lightfield(private val engine: Engine, scene: Scene, private val weave: Ma
     init {
         weave.setParameter("eyes", color, TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE))
         weave.setParameter("subpixel", 1f / lens.pitch)
-        weave.setParameter("lastEye", (EYES - 1).toFloat())
+        weave.setParameter("eyeCount", EYES.toFloat())
     }
 
     private fun plainView(s: Scene, c: Camera) = engine.createView().apply {
