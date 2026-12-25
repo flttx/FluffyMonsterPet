@@ -10,6 +10,7 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.SurfaceView
 import com.fluffymonster.pet.audio.PetVoice
+import com.fluffymonster.pet.engine.Lens
 import com.fluffymonster.pet.engine.PetStage
 import com.fluffymonster.pet.engine.StageAssets
 import com.fluffymonster.pet.play.PetDirector
@@ -66,8 +67,16 @@ class PetSession(
         return true
     }
 
+    /** Returns false when 3D was asked for but the panel's calibration cannot be read. */
+    fun applyDepth(): Boolean {
+        val lens = if (store.depth) Lens.ofThisDevice() else null
+        stage.lens = lens
+        return lens != null || !store.depth
+    }
+
     fun start() {
         if (running) return
+        applyDepth()
         running = true
         lastNanos = 0L
         mind.open(System.currentTimeMillis(), LocalDate.now().toEpochDay())

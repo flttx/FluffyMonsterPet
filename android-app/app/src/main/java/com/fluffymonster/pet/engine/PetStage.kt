@@ -46,6 +46,7 @@ class StageAssets(context: Context) {
     val materials: Map<String, ByteBuffer> = materialNames.associate { it.removeSuffix(".filamat") to read("materials/$it") }
     val model = read("models/fluffy_monster.glb")
     val coat = read("models/coat.bin")
+    val room = RoomData(assets)
     val furVolume = read("textures/fur_volume.bin")
     val face = FaceTracks(assets.open("models/face_tracks.json").bufferedReader().readText())
 
@@ -99,7 +100,8 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         private const val FAR = 30.0
         private const val NEAR = 0.1
         private const val SHELLS = 8
-        private const val TARGET_Y = 0.455f
+        const val REST_ZOOM = 0.69f
+        const val REST_Y = 0.53f
         const val BUBBLES = 14
         private val FACE_MESHES = listOf("MonsterHappyMouth", "MonsterOohMouth", "MonsterSadMouth", "MonsterTongue", "MonsterTear_L", "MonsterTear_R")
     }
@@ -135,8 +137,13 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     private val eyes = ArrayList<MaterialInstance>()
     private val shells = ArrayList<Int>()
     private val shellInstances = ArrayList<MaterialInstance>()
-    private lateinit var backdrop: MaterialInstance
-    private lateinit var floor: MaterialInstance
+    private var lightfield: Lightfield? = null
+    private lateinit var weave: MaterialInstance
+    private var weaveQuad = 0
+    private var quality = 0
+    private lateinit var room: MaterialInstance
+    private val blobs = FloatArray(20)
+    val props = LinkedHashMap<String, Prop>()
     private lateinit var tear: MaterialInstance
     private lateinit var bubbleMaterial: MaterialInstance
 
@@ -150,10 +157,10 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
 
     // Look, written by the director.
     val moodTint = floatArrayOf(1f, 1f, 1f)
-    val top = floatArrayOf(0.455f, 0.315f, 0.195f)
-    val mid = floatArrayOf(0.79f, 0.635f, 0.47f)
-    val bottom = floatArrayOf(0.805f, 0.655f, 0.495f)
-    var glow = 1f
+    val roomTint = floatArrayOf(1f, 1f, 1f)
+    /** 0 is daylight, 1 is lamps and moonlight. */
+    var dusk = 0f
+    var grounded = 1f
     var blush = 0.3f
     var pupil = 1f
     var sparkle = 0.2f
@@ -167,12 +174,29 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
             coat.length = v
         }
 
+    /** Non-null turns glasses-free 3D on. */
+    var lens: Lens? = null
+        set(v) {
+            if (field == v) return
+            field = v
+            lightfield?.destroy()
+            lightfield = v?.let { Lightfield(engine, scene, weave, weaveQuad, it) }
+            if (viewWidth > 1) {
+                applyResolution()
+                placeLens(viewWidth, viewHeight)
+            }
+            setQuality(quality)
+        }
     // Camera rig.
     var orbit = 0f
-    var zoom = 1f
+    var zoom = REST_ZOOM
+        private set
+    var focusX = 0f
+    var focusY = REST_Y
     var parallaxX = 0f
     var parallaxY = 0f
     private val eye = FloatArray(3)
+    private val focus = FloatArray(3)
     private val forward = FloatArray(3)
     private val right = FloatArray(3)
     private val up = FloatArray(3)
@@ -226,6 +250,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         picker = TouchPicker(coat)
 
         buildRoom()
+        buildWeave()
         val sphere = sphere(24, 16)
         bubbleMaterial = material("toy_bubble").apply { setParameter("time", 0f) }
         bubbles = List(BUBBLES) { toy(sphere, bubbleMaterial, 6) }
@@ -306,33 +331,39 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     }
 
     private fun buildRoom() {
-        backdrop = material("room_backdrop")
-        val quad = floatArrayOf(
-            -1f, -1f, 1f, 0f, 0f, 1f, -1f, 1f, 1f, 0f, 1f, 1f, 1f, 1f, 1f, -1f, 1f, 1f, 0f, 1f
-        )
-        addMesh(quad, 5, true, backdrop, 0)
-        floor = material("floor_shadow")
-        val s = 1.2f
-        val ground = floatArrayOf(-s, 0f, s, s, 0f, s, s, 0f, -s, -s, 0f, -s)
-        addMesh(ground, 3, false, floor, 1)
-    }
-
-    private fun addMesh(v: FloatArray, stride: Int, uv: Boolean, mi: MaterialInstance, priority: Int) {
-        val vb = VertexBuffer.Builder().vertexCount(4).bufferCount(1)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, stride * 4)
-            .apply { if (uv) attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 12, stride * 4) }
-            .build(engine)
-        vb.setBufferAt(engine, 0, floats(v))
-        val ib = IndexBuffer.Builder().indexCount(6).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
-        ib.setBuffer(engine, shorts(shortArrayOf(0, 1, 2, 0, 2, 3)))
-        vertexBuffers += vb; indexBuffers += ib
-        val e = EntityManager.get().create()
-        RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 9f, 9f, 9f))
-            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib)
-            .material(0, mi).culling(false).castShadows(false).receiveShadows(false).priority(priority)
-            .build(engine, e)
-        scene.addEntity(e)
-        entities += e
+        val data = assets.room
+        room = material("room")
+        fun light(l: RoomData.Light): Texture {
+            val levels = 32 - Integer.numberOfLeadingZeros(l.size)
+            return Texture.Builder().width(l.size).height(l.size).levels(levels).sampler(Texture.Sampler.SAMPLER_2D)
+                .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE).format(Texture.InternalFormat.RGBA8).build(engine).also {
+                    it.setImage(engine, 0, Texture.PixelBufferDescriptor(l.pixels, Texture.Format.RGBA, Texture.Type.UBYTE))
+                    it.generateMipmaps(engine)
+                    textures.add(it)
+                }
+        }
+        val smooth = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
+        room.setParameter("day", light(data.day), smooth)
+        room.setParameter("night", light(data.night), smooth)
+        for (part in data.parts) {
+            val vb = VertexBuffer.Builder().vertexCount(part.vertexCount).bufferCount(1)
+                .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, RoomData.STRIDE)
+                .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 12, RoomData.STRIDE).build(engine)
+            vb.setBufferAt(engine, 0, part.vertices)
+            val ib = IndexBuffer.Builder().indexCount(part.indexCount).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
+            ib.setBuffer(engine, part.indices)
+            vertexBuffers += vb; indexBuffers += ib
+            val e = EntityManager.get().create()
+            // The room itself draws last: everything in front has already claimed its pixels.
+            RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 9f, 9f, 9f))
+                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib)
+                .material(0, room).culling(false).castShadows(false).receiveShadows(false).priority(if (part.name == "room") 7 else 0)
+                .build(engine, e)
+            engine.transformManager.create(e)
+            scene.addEntity(e)
+            entities += e
+            if (part.name != "room") props[part.name] = Prop(e, part.pivot)
+        }
     }
 
     private fun toyFood(r: Float, g: Float, b: Float, gloss: Float) = material("toy_food").apply {
@@ -370,6 +401,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
 
             override fun onResized(width: Int, height: Int) {
                 view.viewport = Viewport(0, 0, width, height)
+                if (lightfield != null) placeLens(width, height)
                 aspect = width.toFloat() / height
                 camera.setProjection(FOV, aspect.toDouble(), NEAR, FAR, Camera.Fov.VERTICAL)
             }
@@ -386,8 +418,10 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     }
 
     private fun applyResolution() {
-        val w = (viewWidth * renderScale).toInt() and 1.inv()
-        val h = (viewHeight * renderScale).toInt() and 1.inv()
+        // Lens weaving only works when every rendered pixel is one panel pixel.
+        val k = if (lightfield != null) 1f else renderScale
+        val w = (viewWidth * k).toInt() and 1.inv()
+        val h = (viewHeight * k).toInt() and 1.inv()
         uiHelper.setDesiredSize(w, h)
         surfaceView.holder.setFixedSize(w, h)
     }
@@ -395,7 +429,8 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     /** Trades shell count for frame rate. Level 0 is best. */
     fun setQuality(level: Int) {
         val rm = engine.renderableManager
-        val skip = level
+        quality = level
+        val skip = if (lightfield != null) SHELLS - Lightfield.SHELLS else level
         val keep = shells.size - skip
         for ((i, e) in shells.withIndex()) {
             val on = i < keep
@@ -414,17 +449,26 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         placeToys()
     }
 
+    /** Zooms while keeping the world point under the finger where it is on screen. */
+    fun zoomAbout(next: Float, x: Float, y: Float) {
+        val k = zoom / next
+        focusX = x + (focusX - x) * k
+        focusY = y + (focusY - y) * k
+        zoom = next
+    }
+
     private fun placeCamera() {
         val halfWidth = 0.445f
         val fit = maxOf(halfWidth / (tanY * aspect), 0.60f / tanY)
         val dist = fit / zoom
         val a = orbit + parallaxX * 0.10f
-        val focusY = TARGET_Y + (zoom - 1f) * 0.22f
-        eye[0] = sin(a) * dist
-        eye[1] = focusY + 0.07f + parallaxY * 0.10f
+        // From across the room the camera looks slightly down; up close it meets the pet at eye level.
+        val lift = 0.07f + 0.15f * ((1f - zoom) / (1f - REST_ZOOM)).coerceIn(0f, 1f)
+        eye[0] = focusX + sin(a) * dist
+        eye[1] = focusY + lift + parallaxY * 0.10f
         eye[2] = cos(a) * dist
-        camera.lookAt(eye[0].toDouble(), eye[1].toDouble(), eye[2].toDouble(), 0.0, focusY.toDouble(), 0.0, 0.0, 1.0, 0.0)
-        val fx = -eye[0]; val fy = focusY - eye[1]; val fz = -eye[2]
+        camera.lookAt(eye[0].toDouble(), eye[1].toDouble(), eye[2].toDouble(), focusX.toDouble(), focusY.toDouble(), 0.0, 0.0, 1.0, 0.0)
+        val fx = focusX - eye[0]; val fy = focusY - eye[1]; val fz = -eye[2]
         val l = 1f / sqrt(fx * fx + fy * fy + fz * fz)
         forward[0] = fx * l; forward[1] = fy * l; forward[2] = fz * l
         val rl = 1f / sqrt(forward[2] * forward[2] + forward[0] * forward[0])
@@ -432,6 +476,8 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         up[0] = right[1] * forward[2] - right[2] * forward[1]
         up[1] = right[2] * forward[0] - right[0] * forward[2]
         up[2] = right[0] * forward[1] - right[1] * forward[0]
+        focus[0] = focusX; focus[1] = focusY
+        lightfield?.aim(eye, focus, right, dist, FOV, tanY * aspect, aspect.toDouble(), NEAR, FAR)
     }
 
     private fun solveCoat() {
@@ -451,13 +497,13 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         for (m in eyes) {
             m.setParameter("wet", wet); m.setParameter("pupil", pupil); m.setParameter("sparkle", sparkle)
         }
-        backdrop.setParameter("topColor", top[0], top[1], top[2])
-        backdrop.setParameter("midColor", mid[0], mid[1], mid[2])
-        backdrop.setParameter("bottomColor", bottom[0], bottom[1], bottom[2])
-        backdrop.setParameter("glow", glow)
-        floor.setParameter("footL", rig.footL[0], rig.footL[1], rig.footL[2])
-        floor.setParameter("footR", rig.footR[0], rig.footR[1], rig.footR[2])
-        floor.setParameter("pelvis", rig.pelvis[0], rig.pelvis[1], rig.pelvis[2])
+        room.setParameter("roomTint", roomTint[0], roomTint[1], roomTint[2])
+        room.setParameter("dusk", dusk)
+        room.setParameter("grounded", grounded)
+        room.setParameter("blobs", FloatElement.FLOAT4, blobs, 0, 5)
+        room.setParameter("footL", rig.footL[0], rig.footL[1], rig.footL[2])
+        room.setParameter("footR", rig.footR[0], rig.footR[1], rig.footR[2])
+        room.setParameter("pelvis", rig.pelvis[0], rig.pelvis[1], rig.pelvis[2])
         bubbleMaterial.setParameter("time", time)
 
         val rm = engine.renderableManager
@@ -488,7 +534,36 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         crumbs.forEach(::place)
         place(ball)
         place(food)
+        var i = 0
+        shade(i++, ball.visible, ball.x, ball.y, ball.z, ball.radius)
+        shade(i++, food.visible, food.x, food.y, food.z, food.radius)
+        for ((name, p) in props) {
+            place(p)
+            if (name != "blanket" && name != "ball") shade(i++, p.visible, p.at[0], p.at[1], p.at[2], 0.07f)
+        }
     }
+
+    /** Soft contact shadow that spreads and fades as the thing leaves the floor. */
+    private fun shade(i: Int, on: Boolean, x: Float, y: Float, z: Float, r: Float) {
+        val air = (y - r).coerceAtLeast(0f)
+        blobs[i * 4] = x - air * 0.15f; blobs[i * 4 + 1] = z - air * 0.1f
+        blobs[i * 4 + 2] = r * (1.2f + air * 2f)
+        blobs[i * 4 + 3] = if (on) 0.6f * exp(-air * 4f) else 0f
+    }
+
+    private fun place(p: Prop) {
+        val rm = engine.renderableManager
+        rm.setLayerMask(rm.getInstance(p.entity), 0xff, if (p.visible) 1 else 0)
+        if (!p.visible) return
+        Matrix.setIdentityM(scratch, 0)
+        Matrix.translateM(scratch, 0, p.at[0], p.at[1], p.at[2])
+        if (p.roll != 0f) Matrix.rotateM(scratch, 0, p.roll, 0f, 0f, 1f)
+        if (p.height != 1f) Matrix.scaleM(scratch, 0, 1f, p.height, 1f)
+        engine.transformManager.setTransform(engine.transformManager.getInstance(p.entity), scratch)
+    }
+
+    /** Where a point on the resting head is right now. */
+    fun onHead(x: Float, y: Float, z: Float, out: FloatArray) = coat.follow("Head", x, y, z, out)
 
     private fun place(t: Toy) {
         val rm = engine.renderableManager
@@ -500,10 +575,31 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         engine.transformManager.setTransform(engine.transformManager.getInstance(t.entity), scratch)
     }
 
+    private fun placeLens(width: Int, height: Int) {
+        val at = IntArray(2).also(surfaceView::getLocationOnScreen)
+        lightfield?.resize(width, height, at[0], at[1])
+    }
+
+    private fun buildWeave() {
+        weave = material("lens_weave")
+        val vb = VertexBuffer.Builder().vertexCount(3).bufferCount(1)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 20)
+            .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 12, 20).build(engine)
+        vb.setBufferAt(engine, 0, floats(floatArrayOf(-1f, -1f, 1f, 0f, 0f, 3f, -1f, 1f, 2f, 0f, -1f, 3f, 1f, 0f, 2f)))
+        val ib = IndexBuffer.Builder().indexCount(3).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
+        ib.setBuffer(engine, shorts(shortArrayOf(0, 1, 2)))
+        vertexBuffers += vb; indexBuffers += ib
+        weaveQuad = EntityManager.get().create()
+        RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 9f, 9f, 9f))
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib)
+            .material(0, weave).culling(false).castShadows(false).receiveShadows(false).build(engine, weaveQuad)
+        entities += weaveQuad
+    }
+
     fun render(frameTimeNanos: Long): Boolean {
         val sc = swapChain ?: return false
         if (!uiHelper.isReadyToRender || !renderer.beginFrame(sc, frameTimeNanos)) return false
-        renderer.render(view)
+        lightfield?.render(renderer) ?: renderer.render(view)
         renderer.endFrame()
         return true
     }
@@ -547,6 +643,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
 
     fun destroy() {
         uiHelper.detach()
+        lightfield?.destroy()
         coat.release()
         scene.removeEntities(asset.entities)
         loader.destroyAsset(asset)

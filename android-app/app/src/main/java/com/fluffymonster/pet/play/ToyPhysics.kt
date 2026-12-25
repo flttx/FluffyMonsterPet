@@ -90,7 +90,7 @@ class RallyBall(private val radius: Float = 0.062f) {
     }
 
     companion object {
-        const val WALL = 0.36f
+        const val WALL = 0.50f
         const val CEILING = 1.05f
     }
 }

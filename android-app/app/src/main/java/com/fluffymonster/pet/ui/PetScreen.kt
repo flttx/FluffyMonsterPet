@@ -1,5 +1,11 @@
 package com.fluffymonster.pet.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import android.view.SurfaceView
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -116,6 +122,7 @@ fun PetScreen() {
     var ui by remember { mutableStateOf(PetUi()) }
     var toast by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var journal by remember { mutableStateOf(false) }
+    var depth by remember { mutableStateOf(store.depth) }
     var muted by remember { mutableStateOf(store.muted) }
     var hint by remember { mutableStateOf<String?>(null) }
     var headX by remember { mutableFloatStateOf(0f) }
@@ -169,11 +176,20 @@ fun PetScreen() {
         }
         SparkLayer(sparks, Modifier.fillMaxSize())
 
-        val dark = PetDirector.SCENES[ui.scene].dark
+        val dark = ui.dark
         val ink = if (dark) Cream else Cocoa
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
             Bond(ui, ink)
             Spacer(Modifier.weight(1f))
+            DepthButton(depth, ink) {
+                store.depth = !store.depth
+                if (session?.applyDepth() == false) {
+                    store.depth = false
+                    if (!openPanelAccess(context)) toast = (toast?.first ?: 0) + 1 to "没找到这块屏的光学参数，先用 2D"
+                }
+                depth = store.depth
+            }
+            Spacer(Modifier.width(4.dp))
             RoundButton(if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, if (muted) "打开声音" else "静音", ink) {
                 muted = !muted
                 store.muted = muted
@@ -244,6 +260,21 @@ private fun RoundButton(icon: ImageVector, label: String, ink: Color, onClick: (
     Box(Modifier.size(56.dp).clip(CircleShape).clickable(onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = ink, modifier = Modifier.size(27.dp))
     }
+}
+
+@Composable
+private fun DepthButton(on: Boolean, ink: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.size(56.dp).clip(CircleShape).clickable(onClickLabel = if (on) "切换为 2D" else "切换为裸眼 3D", onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Text(if (on) "3D" else "2D", fontSize = 19.sp, fontWeight = FontWeight.Black, color = ink) }
+}
+
+/** Reading the panel calibration needs all-files access from Android 11 on. Returns false when access is already granted. */
+private fun openPanelAccess(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()) return false
+    context.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}")))
+    return true
 }
 
 @Composable

@@ -1,0 +1,32 @@
+material {
+    name : LensWeave,
+    flipUV : false,
+    shadingModel : unlit,
+    vertexDomain : device,
+    depthWrite : false,
+    depthCulling : false,
+    culling : none,
+    requires : [ uv0 ],
+    parameters : [
+        { type : sampler2dArray, name : eyes, precision : medium },
+        { type : float3, name : phase, precision : high },
+        { type : float, name : subpixel, precision : high },
+        { type : float, name : lastEye }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        // Same subpixel map as PixelLeap: rows count from the top, columns from the right, phases run B, G, R.
+        // LensDisplay.kt folds the calibration into one plane equation, in lens periods, over gl_FragCoord.
+        highp float base = dot(vec3(gl_FragCoord.xy, 1.0), materialParams.phase);
+        vec3 view = floor(fract(base + vec3(2.0, 1.0, 0.0) * materialParams.subpixel) * 24.0);
+        vec3 e = floor(view * materialParams.lastEye / 23.0 + 0.5);
+        vec2 uv = getUV0();
+        material.baseColor = vec4(
+            texture(materialParams_eyes, vec3(uv, e.r)).r,
+            texture(materialParams_eyes, vec3(uv, e.g)).g,
+            texture(materialParams_eyes, vec3(uv, e.b)).b, 1.0);
+    }
+}

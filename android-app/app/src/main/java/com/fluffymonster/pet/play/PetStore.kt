@@ -12,6 +12,10 @@ class PetStore(context: Context) {
     var scene: Int
         get() = p.getInt("scene", 0)
         set(v) = p.edit().putInt("scene", v).apply()
+    /** Glasses-free 3D; on by default where the panel is calibrated. */
+    var depth: Boolean
+        get() = p.getBoolean("depth", true)
+        set(v) = p.edit().putBoolean("depth", v).apply()
     var hintsSeen: Int
         get() = p.getInt("hints", 0)
         set(v) = p.edit().putInt("hints", v).apply()

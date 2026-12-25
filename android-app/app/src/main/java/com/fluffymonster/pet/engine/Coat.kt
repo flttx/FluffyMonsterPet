@@ -136,6 +136,12 @@ class Coat(d: ByteBuffer, private val tm: TransformManager, entityByName: (Strin
         worldView.get(world)
     }
 
+    /** Carries a rest-pose point along with one joint. */
+    fun follow(joint: String, x: Float, y: Float, z: Float, out: FloatArray) {
+        val m = jointNames.indexOf(joint) * 16
+        for (r in 0..2) out[r] = palette[m + r] * x + palette[m + 4 + r] * y + palette[m + 8 + r] * z + palette[m + 12 + r]
+    }
+
     fun release() = destroy(native)
 
     private external fun create(count: Int, furry: Int, buffers: Array<ByteBuffer>): Long

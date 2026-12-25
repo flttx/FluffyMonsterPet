@@ -8,6 +8,7 @@ import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.atan2
 import kotlin.math.exp
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -92,7 +93,17 @@ class PetRig(asset: FilamentAsset, private val tm: TransformManager, private val
     val earPull = floatArrayOf(0f, 0f)
     val pawLift = floatArrayOf(0f, 0f)
     var bodyLeanX = 0f
+    /** Arms wrap around something held to the belly. */
+    var embrace = 0f
+    private val wrap = Spring(70f, 13f)
     var drowsy = 0f
+
+    // Where the whole pet stands. Degrees; yaw turns toward +x.
+    val place = FloatArray(3)
+    var facing = 0f
+    var recline = 0f
+    var stride = 0f
+    var steps = 0f
 
     // Results for the renderer.
     val morphs = FloatArray(face.targets.size)
@@ -254,7 +265,22 @@ class PetRig(asset: FilamentAsset, private val tm: TransformManager, private val
         turn("Eye_R", eyePitch, eyeYaw, 0f)
     }
 
+    private fun standAt() {
+        val waddle = sin(steps) * stride
+        Matrix.setIdentityM(local, 0)
+        Matrix.translateM(local, 0, place[0], place[1] + abs(cos(steps)) * 0.018f * stride, place[2])
+        Matrix.rotateM(local, 0, facing, 0f, 1f, 0f)
+        Matrix.rotateM(local, 0, -10f * recline, 1f, 0f, 0f)
+        Matrix.rotateM(local, 0, waddle * 5f - 9f * recline, 0f, 0f, 1f)
+        tm.setTransform(tm.getInstance(asset.root), local)
+        turn("Leg_L", 24f * waddle, 0f, 0f)
+        turn("Leg_R", -24f * waddle, 0f, 0f)
+        turn("Arm_L_1", -14f * waddle, 0f, 0f)
+        turn("Arm_R_1", 14f * waddle, 0f, 0f)
+    }
+
     private fun updateBody(dt: Float) {
+        standAt()
         tremor += dt * 25f * 2f * PI.toFloat()
         val shiver = sin(tremor) * tremble
         val breath = sin(t * 2f * PI.toFloat() * 0.30f * breathRate) * (0.5f + 0.5f * drowsy + 0.5f)
@@ -277,6 +303,12 @@ class PetRig(asset: FilamentAsset, private val tm: TransformManager, private val
                 turn("Arm_${side}_1", -34f * lift, 0f, 30f * lift * sign)
                 turn("Arm_${side}_2", -20f * lift, 0f, 12f * lift * sign)
             }
+        }
+        val hold = wrap.step(embrace, dt)
+        if (abs(hold) > 0.01f) for (sign in intArrayOf(1, -1)) {
+            val side = if (sign > 0) "L" else "R"
+            turn("Arm_${side}_1", -52f * hold, -30f * hold * sign, 0f)
+            turn("Arm_${side}_2", -18f * hold, -34f * hold * sign, 0f)
         }
         val w = sin(t * (5f + 9f * wag)) * (6f + 22f * wag)
         turn("Tail", 0f, w * 0.6f, 0f)

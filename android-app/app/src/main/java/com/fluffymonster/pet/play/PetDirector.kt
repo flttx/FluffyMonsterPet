@@ -4,6 +4,7 @@ import com.fluffymonster.pet.audio.PetVoice
 import com.fluffymonster.pet.audio.Sound
 import com.fluffymonster.pet.engine.Clip
 import com.fluffymonster.pet.engine.PetStage
+import com.fluffymonster.pet.engine.Prop
 import com.fluffymonster.pet.engine.Toy
 import com.fluffymonster.pet.touch.BodyPart
 import com.fluffymonster.pet.touch.TouchController
@@ -28,7 +29,8 @@ data class PetUi(
     val rally: Int = 0,
     val combo: Int = 0,
     val save: PetSave = PetSave(1),
-    val scene: Int = 0
+    val scene: Int = 0,
+    val dark: Boolean = false
 )
 
 class SceneLook(
@@ -49,11 +51,20 @@ class PetDirector(
         const val TOY_Z = 0.36f
         private const val YAWN = 1.5f
         private const val MORNING = 4.6f
+        private val LAMP = floatArrayOf(0.74f, 0.66f, 0.62f)
+        private const val CLOSE_UP = 0.95f
+        private const val WALK = 0.34f
+        private const val HOP = 0.8f
+        private val BED = floatArrayOf(-0.40f, -0.21f, -0.78f)
+        private val BED_SIDE = floatArrayOf(-0.32f, 0f, -0.04f)
+        private val BOWL_SIDE = floatArrayOf(-0.14f, 0f, 0.06f)
+        private val BOWL = floatArrayOf(-0.43f, 0.11f, 0.40f)
+        private val RUG = floatArrayOf(0f, 0f, 0f)
         val SCENES = listOf(
             SceneLook("午后", 1, floatArrayOf(0.455f, 0.315f, 0.195f), floatArrayOf(0.79f, 0.635f, 0.47f), floatArrayOf(0.805f, 0.655f, 0.495f), floatArrayOf(1f, 1f, 1f), 1f),
             SceneLook("晨露", 2, floatArrayOf(0.25f, 0.44f, 0.42f), floatArrayOf(0.58f, 0.75f, 0.66f), floatArrayOf(0.74f, 0.80f, 0.68f), floatArrayOf(0.98f, 1.02f, 1.0f), 0.9f),
             SceneLook("晚霞", 3, floatArrayOf(0.30f, 0.13f, 0.24f), floatArrayOf(0.80f, 0.36f, 0.27f), floatArrayOf(0.78f, 0.45f, 0.32f), floatArrayOf(1.05f, 0.93f, 0.90f), 1.1f),
-            SceneLook("星夜", 4, floatArrayOf(0.022f, 0.030f, 0.075f), floatArrayOf(0.075f, 0.085f, 0.18f), floatArrayOf(0.13f, 0.12f, 0.20f), floatArrayOf(0.66f, 0.72f, 0.92f), 0.5f, true)
+            SceneLook("星夜", 4, floatArrayOf(0.022f, 0.030f, 0.075f), floatArrayOf(0.075f, 0.085f, 0.18f), floatArrayOf(0.13f, 0.12f, 0.20f), floatArrayOf(1f, 1f, 1f), 0.5f, true)
         )
     }
 
@@ -63,9 +74,10 @@ class PetDirector(
     private class Contact(val slot: Int, var hit: TouchHit, var smoothX: Float = 0f, var smoothY: Float = 0f, var speed: Float = 0f) {
         var ix = hit.x; var iy = hit.y; var iz = hit.z
         var held = false
+        var age = 0f
     }
 
-    private enum class Grip { BALL, FOOD, POP }
+    private enum class Grip { BALL, FOOD, POP, PROP }
 
     private val contacts = LinkedHashMap<Int, Contact>()
     private val grips = HashMap<Int, Grip>()
@@ -121,6 +133,31 @@ class PetDirector(
     private var peek = 0f
     private var poutSide = 1f
     private var soloPlay = false
+
+    private val stand = floatArrayOf(0f, 0f, 0f)
+    private var hop = -1f
+    private val hopFrom = FloatArray(3)
+    private val hopTo = FloatArray(3)
+    private var inBed = false
+    private var bedtime = false
+    private var walking = false
+    private var stayIn = 0f
+    private var greet = false
+    private var stepSide = false
+
+    /** Keepsakes in the room that can be handed to the pet. */
+    private class Plaything(val name: String, val prop: Prop, val radius: Float) {
+        var held = false
+        var loose = false
+        var worn = 0f
+        var vy = 0f
+        var age = 0f
+    }
+
+    private val playthings = stage.props.filterKeys { it != "blanket" && it != "ball" }
+        .map { (name, prop) -> Plaything(name, prop, if (name == "bunny") 0.10f else 0.05f) }
+    private val blanket = stage.props.getValue("blanket")
+    private val chestBall = stage.props.getValue("ball")
     private var lastUi: PetUi? = null
     private var uiClock = 0f
     private var saidLove = mind.save.foundLove
@@ -147,7 +184,8 @@ class PetDirector(
         mind.tick(dt, contacts.isNotEmpty())
         intro()
         fingers(dt)
-        if (!needs(dt)) idle(dt)
+        if (!needs(dt) && !walking) idle(dt)
+        roam(dt)
         toys(dt)
         express(dt)
         ambience(dt)
@@ -328,12 +366,13 @@ class PetDirector(
     }
 
     override fun onOrbit(dx: Float) {
-        stage.orbit = (stage.orbit - dx * 2.4f).coerceIn(-1.05f, 1.05f)
+        stage.orbit = (stage.orbit - dx * 1.4f).coerceIn(-0.45f, 0.45f)
         orbitRest = 0f
     }
 
     override fun onPinch(scale: Float) {
-        stage.zoom = (stage.zoom * scale).coerceIn(1f, 1.9f)
+        stage.zoomAbout((stage.zoom * scale).coerceIn(PetStage.REST_ZOOM, 1.7f), rig.head[0], rig.head[1] - 0.15f)
+        orbitRest = 0f
     }
 
     override fun onBackgroundTap(x: Float, y: Float) {
@@ -415,6 +454,9 @@ class PetDirector(
         left = Neglect.NONE
         yawn()
         rig.bounce(-0.07f)
+        bedtime = false
+        greet = rested
+        stayIn = if (rested) MORNING - 1.0f else 1.4f
         if (rested) waking = MORNING
     }
 
@@ -425,7 +467,6 @@ class PetDirector(
         fun at(mark: Float) = before > mark && waking <= mark
         if (at(3.2f)) { voice.play(Sound.SIGH, 0.6f); rig.bounce(-0.16f) }
         if (at(1.7f)) { rig.ruffle(0.8f, 0.4f, 0f); rig.flickEar(1, 2.4f); rig.flickEar(-1, 2.4f); voice.play(Sound.WHOOSH, 0.5f) }
-        if (at(0.9f)) { rig.play(Clip.WAVE, 0.3f); voice.play(Sound.HELLO); sparks(Spark.STAR, 4); toast("睡饱啦，早安！") }
     }
 
     /** Body needs and being left alone. Returns true while one of them owns the pet's behaviour. */
@@ -434,6 +475,7 @@ class PetDirector(
         if (tummy > 0f) tummy -= dt
         if (peek > 0f) peek -= dt
         if (waking > 0f) { morning(dt); return true }
+        if (bedtime || greet || (inBed && !mind.asleep)) return true
         needIn -= dt
         if (mind.asleep) {
             left = Neglect.NONE
@@ -476,9 +518,89 @@ class PetDirector(
     }
 
     private fun nod() {
+        bedtime = true
+        yawn()
+        toast("困了，要去床上睡觉啦")
+    }
+
+    /** Walks, hops into bed and out again. Petting holds the pet where it is. */
+    private fun roam(dt: Float) {
+        if (stayIn > 0f) stayIn -= dt
+        val touched = contacts.isNotEmpty()
+        if (touched && !inBed) bedtime = false
+        if (rig.introPlaying) { stand.fill(0f); greet = false }
+        val toBed = bedtime || (mind.asleep && !touched)
+        val hungry = mind.hungry && !toBed && treat == null && eating <= 0f && mind.missing <= 0f && left != Neglect.POUTING
+        walking = false
+        when {
+            hop >= 0f -> {
+                hop += dt / HOP
+                val u = hop.coerceAtMost(1f)
+                for (i in 0..2) stand[i] = hopFrom[i] + (hopTo[i] - hopFrom[i]) * u
+                stand[1] += 4f * 0.40f * u * (1f - u)
+                if (hop >= 1f) {
+                    hop = -1f
+                    inBed = hopTo[1] < 0f
+                    voice.play(Sound.STEP, 0.8f)
+                    rig.bounce(0.16f)
+                    rig.ruffle(0f, 0.4f, 0.1f)
+                    if (inBed) { stand[0] = BED[0]; stand[1] = BED[1]; stand[2] = BED[2] }
+                }
+            }
+            rig.introPlaying || touched || stayIn > 0f || sulk > 0f || (rig.busy && !toBed) -> Unit
+            inBed -> if (toBed) settleInBed() else leap(BED_SIDE)
+            toBed -> if (walkTo(BED_SIDE, dt)) leap(BED)
+            hungry -> walkTo(BOWL_SIDE, dt)
+            else -> if (walkTo(RUG, dt) && greet) {
+                greet = false
+                rig.play(Clip.WAVE, 0.3f)
+                voice.play(Sound.HELLO)
+                sparks(Spark.STAR, 4)
+                toast("睡饱啦，早安！")
+            }
+        }
+        val k = 1f - exp(-9f * dt)
+        if (!walking) rig.facing *= exp(-6f * dt)
+        rig.stride += ((if (walking) 1f else 0f) - rig.stride) * k
+        val tucked = if (inBed) 1f else 0f
+        rig.recline += ((if (inBed && mind.asleep) 1f else 0f) - rig.recline) * (1f - exp(-2f * dt))
+        stand.copyInto(rig.place)
+        stage.grounded += ((if (inBed || hop >= 0f) 0f else 1f) - stage.grounded) * k
+        blanket.height += ((0.42f + 0.58f * tucked) - blanket.height) * (1f - exp(-7f * dt))
+    }
+
+    private fun settleInBed() {
+        if (!bedtime) return
+        bedtime = false
         snoreIn = 2f
         mind.fallAsleep()
-        yawn()
+        voice.play(Sound.SIGH, 0.6f)
+    }
+
+    private fun leap(to: FloatArray) {
+        stand.copyInto(hopFrom)
+        to.copyInto(hopTo)
+        hop = 0f
+        inBed = false
+        rig.bounce(-0.12f)
+        voice.play(Sound.WHOOSH, 0.4f)
+    }
+
+    /** Returns true once there. */
+    private fun walkTo(to: FloatArray, dt: Float): Boolean {
+        val dx = to[0] - stand[0]; val dz = to[2] - stand[2]
+        val d = hypot(dx, dz)
+        if (d < 0.012f) return true
+        walking = true
+        val speed = WALK * if (mind.asleep || mind.sleepy) 0.7f else 1f
+        val go = (speed * dt).coerceAtMost(d)
+        stand[0] += dx / d * go; stand[1] = 0f; stand[2] += dz / d * go
+        val heading = Math.toDegrees(kotlin.math.atan2(dx, dz + 0.0001f).toDouble()).toFloat().coerceIn(-115f, 115f)
+        rig.facing += (heading - rig.facing) * (1f - exp(-7f * dt))
+        rig.steps += dt * speed * 27f
+        val side = sin(rig.steps) > 0f
+        if (side != stepSide) { stepSide = side; voice.play(Sound.STEP, 0.45f) }
+        return false
     }
 
     /** Starts a game by itself; the ball can be grabbed at any moment. */
@@ -585,6 +707,7 @@ class PetDirector(
         } else {
             pawHeld = 0f
             rig.pawLift.fill(stretching)
+            rig.embrace = if (playthings.any { it.name == "bunny" && it.worn > 0f }) 1f else 0f
         }
 
         val near = foodNear
@@ -596,7 +719,7 @@ class PetDirector(
             stroking && strokeFeel == Feel.LOVED -> 0.55f + 0.45f * calm
             stroking -> 0.25f + 0.75f * calm
             calm > 0.5f -> 0.35f * calm
-            mind.sleepy -> 0.48f + 0.3f * sin(t * 1.1f).coerceAtLeast(0f)
+            mind.sleepy || bedtime -> 0.60f + 0.25f * sin(t * 1.1f).coerceAtLeast(0f)
             pouting -> 0.35f
             else -> 0f
         }
@@ -633,7 +756,7 @@ class PetDirector(
             if (snoreIn < 0f) {
                 snoreIn = 3.4f
                 voice.play(Sound.SNORE, 0.35f)
-                project(rig.head[0] + 0.16f, rig.head[1] + 0.16f, 0.1f)
+                project(rig.head[0] + 0.16f, rig.head[1] + 0.16f, rig.head[2] + 0.1f)
                 spark(Spark.SLEEP, s[0], s[1], 1)
             }
             if (mind.energy > 0.97f) wake()
@@ -657,7 +780,9 @@ class PetDirector(
         val bubble = bubbles.filter { it.toy.visible }.minByOrNull { hypot(it.toy.x - rig.head[0], it.toy.y - rig.head[1]) }
         when {
             sulk > 0f -> look(sulkSide * 1.6f, 0.4f, 1.2f)
-            c == null && tummy > 0f -> look(0f, 0.22f, 0.7f)
+            c == null && plaything() != null -> plaything()!!.prop.at.let { look(it[0], it[1], it[2] + 0.4f) }
+            c == null && tummy > 0f -> look(rig.place[0], 0.22f, 0.7f)
+            c == null && mind.hungry && !walking && left != Neglect.POUTING && sin(t * 0.9f) > 0f -> look(BOWL[0], BOWL[1], BOWL[2] + 0.25f)
             c == null && left == Neglect.POUTING && peek <= 0f -> look(poutSide * 1.6f, 0.3f, 1.0f)
             treat != null && eating <= 0f -> look(stage.food.x, stage.food.y, 0.75f)
             ball.active && ball.idle < 6f -> look(ball.x, ball.y, 0.80f)
@@ -703,7 +828,20 @@ class PetDirector(
         stage.windStrength = 0.0042f + gust
         orbitRest += dt
         if (orbitRest > 2.2f) stage.orbit *= exp(-1.6f * dt)
-        if (touch.petFingers == 0 && orbitRest > 2.2f && stage.zoom > 1f) stage.zoom += (1f - stage.zoom) * (1f - exp(-0.5f * dt))
+        val hand = contacts.values.firstOrNull()
+        if (hand != null) {
+            // Lean in while petting, but let quick taps pass without moving the picture.
+            hand.age += dt
+            orbitRest = minOf(orbitRest, 0.8f)
+            if (hand.age > 0.35f && !inBed && stage.zoom < CLOSE_UP)
+                stage.zoomAbout(stage.zoom + (CLOSE_UP - stage.zoom) * (1f - exp(-1.5f * dt)), hand.hit.x, hand.hit.y)
+        } else if (orbitRest > 2.2f) {
+            val k = 1f - exp(-1.3f * dt)
+            val bed = if (inBed) 1f else 0f
+            stage.zoomAbout(stage.zoom + (PetStage.REST_ZOOM + 0.03f * bed - stage.zoom) * k, stage.focusX, stage.focusY)
+            stage.focusX += (rig.place[0] * 0.65f - stage.focusX) * k
+            stage.focusY += (PetStage.REST_Y - 0.02f * bed - stage.focusY) * k
+        }
         stage.parallaxX += (tiltX - stage.parallaxX) * (1f - exp(-4f * dt))
         stage.parallaxY += (tiltY - stage.parallaxY) * (1f - exp(-4f * dt))
         blendScene(1f - exp(-2.2f * dt))
@@ -711,14 +849,12 @@ class PetDirector(
 
     private fun blendScene(k: Float) {
         val look = SCENES[scene]
-        val dim = 1f - 0.22f * stage.rig.drowsy
+        // Lights go down for bed whatever the hour.
+        stage.dusk += ((if (look.dark || (inBed && mind.asleep)) 1f else 0f) - stage.dusk) * k * 0.6f
         for (i in 0..2) {
-            stage.top[i] += (look.top[i] * dim - stage.top[i]) * k
-            stage.mid[i] += (look.mid[i] * dim - stage.mid[i]) * k
-            stage.bottom[i] += (look.bottom[i] * dim - stage.bottom[i]) * k
-            stage.moodTint[i] += (look.tint[i] * dim - stage.moodTint[i]) * k
+            stage.roomTint[i] += (look.tint[i] - stage.roomTint[i]) * k
+            stage.moodTint[i] = stage.roomTint[i] * (1f + (LAMP[i] - 1f) * stage.dusk)
         }
-        stage.glow += (look.glow - stage.glow) * k
     }
 
     // ---- Toys -------------------------------------------------------------------------------------------------
@@ -728,6 +864,9 @@ class PetDirector(
         mind.noticed()
         left = Neglect.NONE
         waking = 0f
+        stayIn = 0f
+        greet = false
+        bedtime = false
         soloPlay = false
     }
 
@@ -817,6 +956,7 @@ class PetDirector(
             grips[id] = Grip.BALL
             return true
         }
+        if (pickUp(id, x, y)) return true
         if (treat != null && !foodHeld && touches(stage.food.x, stage.food.y, stage.food.radius, x, y, 2.2f)) {
             foodHeld = true
             grips[id] = Grip.FOOD
@@ -836,6 +976,7 @@ class PetDirector(
             Grip.POP -> popAt(x, y)
             Grip.BALL -> moveBall(x, y, dt)
             Grip.FOOD -> moveTreat(x, y)
+            Grip.PROP -> playthings.firstOrNull { it.held }?.let { carry(it, x, y) }
             null -> Unit
         }
     }
@@ -844,13 +985,100 @@ class PetDirector(
         when (grips.remove(id)) {
             Grip.BALL -> throwBall()
             Grip.FOOD -> dropTreat()
+            Grip.PROP -> playthings.firstOrNull { it.held }?.let(::handOver)
             else -> Unit
+        }
+    }
+
+    private fun plaything() = playthings.firstOrNull { it.held || it.worn > 0f }
+
+    /** The room's own things: berries in the bowl, the ball in the chest and the keepsakes around it. */
+    private fun pickUp(id: Int, x: Float, y: Float): Boolean {
+        fun over(at: FloatArray, r: Float): Boolean {
+            stage.project(at[0], at[1], at[2], s)
+            val cx = s[0]; val cy = s[1]
+            stage.project(at[0] + r, at[1], at[2], s)
+            return hypot(x - cx, y - cy) < maxOf(s[0] - cx, stage.viewWidth * 0.045f)
+        }
+        val near = playthings.firstOrNull { !it.held && over(it.prop.at, it.radius) }
+        val ballHere = !ball.active && over(chestBall.at, 0.075f)
+        val berries = treat == null && over(BOWL, 0.10f)
+        if (near == null && !ballHere && !berries) return false
+        // Something behind the pet stays behind the pet.
+        if ((ballHere || near != null && near.worn <= 0f && near.prop.at[2] < 0.1f) && stage.pick(x, y) != null) return false
+        if (mind.asleep) wake()
+        attend()
+        when {
+            near != null -> { near.held = true; near.loose = true; near.worn = 0f; grips[id] = Grip.PROP; voice.play(Sound.CURIOUS, 0.6f, 1.1f) }
+            ballHere -> { takeBall(x, y); grips[id] = Grip.BALL }
+            else -> { takeTreat(Treat.BERRY, x, y); grips[id] = Grip.FOOD }
+        }
+        voice.buzz(10L, 60)
+        return true
+    }
+
+    private fun carry(it: Plaything, x: Float, y: Float) {
+        stage.unproject(x, y, TOY_Z, p)
+        it.prop.at[0] = p[0]; it.prop.at[1] = p[1].coerceAtLeast(it.radius); it.prop.at[2] = TOY_Z
+    }
+
+    /** Let go near the pet and it takes the thing: the bunny is hugged, a ring or block goes on its head. */
+    private fun handOver(it: Plaything) {
+        it.held = false
+        it.age = 0f
+        it.vy = 0f
+        val at = it.prop.at
+        if (hypot(at[0] - rig.head[0], at[1] - rig.head[1] + if (it.name == "bunny") 0.15f else 0f) > 0.32f || inBed || walking) return
+        it.worn = if (it.name == "bunny") 6f else 5f
+        mind.played(1.2f)
+        rig.bounce(0.08f)
+        voice.play(if (it.name == "bunny") Sound.COO else Sound.GIGGLE)
+        sparks(if (it.name == "bunny") Spark.HEART else Spark.STAR, 5)
+        toast(when (it.name) { "bunny" -> "抱紧小兔子"; "ring" -> "套在小角上啦"; else -> "顶住，别掉！" })
+    }
+
+    private fun keepsakes(dt: Float) {
+        chestBall.visible = !ball.active
+        for (it in playthings) {
+            val at = it.prop.at
+            if (it.held) { it.prop.roll *= exp(-8f * dt); continue }
+            if (it.worn > 0f) {
+                it.worn -= dt
+                when (it.name) {
+                    "bunny" -> { p[0] = rig.pelvis[0]; p[1] = rig.pelvis[1] + 0.17f; p[2] = rig.pelvis[2] + 0.27f }
+                    "ring" -> stage.onHead(-0.135f, 0.86f, 0.02f, p)
+                    else -> stage.onHead(0f, 0.875f, 0.07f, p)
+                }
+                val k = 1f - exp(-14f * dt)
+                for (i in 0..2) at[i] += (p[i] - at[i]) * k
+                it.prop.roll = 5f * sin(t * 3f) * if (it.name == "bunny") 0.6f else 1f
+                if (it.worn <= 0f) { it.age = 0f; it.vy = 0.5f; rig.bounce(-0.06f); rig.flickEar(1, 1.6f); rig.flickEar(-1, 1.6f) }
+                continue
+            }
+            if (!it.loose) continue
+            it.age += dt
+            if (it.age < 5f) {
+                it.vy -= 2.4f * dt
+                at[1] += it.vy * dt
+                if (at[2] < 0.3f) at[2] += dt * 0.5f
+                if (at[1] < it.radius) {
+                    if (it.vy < -0.5f) voice.play(Sound.STEP, 0.6f)
+                    at[1] = it.radius
+                    it.vy = -it.vy * 0.35f
+                }
+            } else {
+                // Tidies itself away in one small hop.
+                val k = 1f - exp(-5f * dt)
+                for (i in 0..2) at[i] += (it.prop.home[i] - at[i]) * k
+                it.prop.roll *= 1f - k
+                if (it.age > 6.4f) { it.prop.home.copyInto(at); it.prop.roll = 0f; it.loose = false }
+            }
         }
     }
 
     private fun touches(wx: Float, wy: Float, r: Float, x: Float, y: Float, slack: Float): Boolean {
         stage.unproject(x, y, TOY_Z, p)
-        return hypot(p[0] - wx, p[1] - wy) < maxOf(r * slack, 0.055f)
+        return hypot(p[0] - wx, p[1] - wy) < maxOf(r * slack, 0.075f)
     }
 
     private fun popAt(x: Float, y: Float): Boolean {
@@ -935,6 +1163,8 @@ class PetDirector(
             squash *= exp(-10f * dt)
         }
 
+        keepsakes(dt)
+
         // Bubbles
         if (comboClock > 0f) { comboClock -= dt; if (comboClock <= 0f) combo = 0 }
         if (blowing) {
@@ -943,8 +1173,9 @@ class PetDirector(
                 blowClock = 0.16f + Random.nextFloat() * 0.12f
                 bubbles.firstOrNull { !it.toy.visible }?.let { d ->
                     d.toy.visible = true
-                    d.toy.x = 0.10f + Random.nextFloat() * 0.06f; d.toy.y = 0.02f; d.toy.z = 0.30f + Random.nextFloat() * 0.16f
-                    d.vx = (Random.nextFloat() - 0.62f) * 0.42f; d.vy = 0.30f + Random.nextFloat() * 0.22f
+                    stage.unproject(stage.viewWidth * 0.735f, stage.viewHeight * 0.855f, 0.34f, p)
+                    d.toy.x = p[0] + Random.nextFloat() * 0.04f; d.toy.y = p[1]; d.toy.z = 0.30f + Random.nextFloat() * 0.16f
+                    d.vx = (Random.nextFloat() - 0.62f) * 0.42f; d.vy = 0.55f + Random.nextFloat() * 0.35f
                     d.age = 0f; d.life = 5f + Random.nextFloat() * 3f; d.phase = Random.nextFloat() * 6.28f
                     d.size = 0.030f + Random.nextFloat() * 0.034f
                 }
@@ -958,7 +1189,7 @@ class PetDirector(
             d.toy.y += d.vy * dt
             d.toy.radius = d.size * (d.age * 4f).coerceAtMost(1f)
             d.toy.squash = 0.07f * sin(t * 5f + d.phase)
-            if (d.toy.x > 0.40f || d.toy.x < -0.40f) d.vx = -d.toy.x * 0.4f
+            if (d.toy.x > 0.54f || d.toy.x < -0.54f) d.vx = -d.toy.x * 0.4f
             val nose = hypot(d.toy.x - rig.mouth[0], d.toy.y - rig.mouth[1] - 0.045f)
             if (d.age > 1.2f && nose < d.toy.radius && !mind.asleep && d.phase > 4.4f) {
                 pop(d, byUser = false)
@@ -978,6 +1209,7 @@ class PetDirector(
 
     fun replayIntro() {
         introStep = -1
+        stand.fill(0f); hop = -1f; inBed = false; bedtime = false
         rig.play(Clip.INTRO, 0.05f, restart = true)
     }
 
@@ -989,6 +1221,8 @@ class PetDirector(
         blowing = false
         if (foodHeld) dropTreat()
         if (ball.held) throwBall()
+        playthings.filter { it.held }.forEach { it.held = false; it.age = 0f }
+        grips.clear()
         voice.pause()
     }
 
@@ -1021,7 +1255,7 @@ class PetDirector(
         val sv = mind.save
         val ui = PetUi(
             mind.mood, mind.level, (mind.levelProgress * 100).toInt() / 100f, mind.wish, if (ball.active) ball.rally else 0, combo,
-            sv.copy(bond = 0f, energy = 0f, lastSeen = 0L, fullness = (sv.fullness * 20).toInt() / 20f), scene
+            sv.copy(bond = 0f, energy = 0f, lastSeen = 0L, fullness = (sv.fullness * 20).toInt() / 20f), scene, stage.dusk > 0.5f
         )
         if (ui != lastUi) { lastUi = ui; onUi(ui) }
     }
