@@ -957,6 +957,7 @@ class PetSceneRenderer(
             .levels(0xff)
             .sampler(Texture.Sampler.SAMPLER_2D)
             .format(format)
+            .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE)
             .build(engine)
         TextureHelper.setBitmap(engine, tex, 0, bmp)
         tex.generateMipmaps(engine)
