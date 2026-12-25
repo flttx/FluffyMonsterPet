@@ -220,7 +220,7 @@ class PetSceneRenderer(
     private fun setupStudioLighting() {
         // 1. Studio softbox IBL baked with cmgen
         val iblBuf = readAssetByteBuffer("ibl/ibl_ibl.ktx")
-        indirectLight = KTX1Loader.createIndirectLight(engine, iblBuf).apply {
+        indirectLight = KTX1Loader.createIndirectLight(engine, iblBuf).indirectLight?.apply {
             intensity = 34_000f
             scene.indirectLight = this
         }
@@ -526,7 +526,7 @@ class PetSceneRenderer(
         assetLoader.destroy()
         indirectLight?.let { engine.destroyIndirectLight(it) }
         sceneEntities.forEach {
-            scene.removeEntity(it)
+            scene.remove(it)
             engine.destroyEntity(it)
             EntityManager.get().destroy(it)
         }
@@ -950,7 +950,7 @@ class PetSceneRenderer(
     private fun loadTexture(path: String, srgb: Boolean): Texture {
         val opts = BitmapFactory.Options().apply { inPremultiplied = false }
         val bmp = context.assets.open(path).use { BitmapFactory.decodeStream(it, null, opts)!! }
-        val format = if (srgb) Texture.InternalFormat.SRGB8_ALPHA8 else Texture.InternalFormat.RGBA8
+        val format = if (srgb) Texture.InternalFormat.SRGB8_A8 else Texture.InternalFormat.RGBA8
         val tex = Texture.Builder()
             .width(bmp.width)
             .height(bmp.height)
