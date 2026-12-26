@@ -447,6 +447,8 @@ private fun Journal(open: Boolean, ui: PetUi, onClose: () -> Unit, onScene: (Int
                     Record(s.bestRally, "最多连顶"); Record(s.bestPop, "最多连戳"); Record(s.hugs, "抱抱"); Record(s.naps, "哄睡")
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val sky = PetDirector.SCENES
+                    SceneChip("跟着时间", sky[2].mid, sky[3].mid, ui.scene == -1, true, 1, Modifier.weight(1f)) { onScene(-1) }
                     PetDirector.SCENES.forEachIndexed { i, look ->
                         SceneChip(look.zh, look.mid, look.top, ui.scene == i, ui.level >= look.level, look.level, Modifier.weight(1f)) { onScene(i) }
                     }

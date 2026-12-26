@@ -1,0 +1,63 @@
+material {
+    name : Clock,
+    flipUV : false,
+    shadingModel : unlit,
+    blending : transparent,
+    depthWrite : true,
+    culling : back,
+    requires : [ uv0, tangents ],
+    parameters : [
+        { type : float3, name : roomTint },
+        { type : float, name : dusk },
+        { type : float3, name : turns }
+    ]
+}
+
+fragment {
+    // Distance to a hand that points up at zero turns and runs clockwise.
+    float hand(vec2 p, float turns, float tail, float tip, float width) {
+        float a = turns * 6.2831853;
+        vec2 d = vec2(sin(a), cos(a));
+        return length(p - d * clamp(dot(p, d), -tail, tip)) - width;
+    }
+
+    float ink(float d, float px) { return clamp(0.5 - d / px, 0.0, 1.0); }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        // Inside +-1 is the dial; whole numbers above mark solid parts and the wall shadow.
+        highp vec2 uv = getUV0();
+        vec3 col;
+        if (uv.x > 9.0) {
+            vec2 p = vec2(uv.x - 12.0, uv.y);
+            float a = 0.42 * smoothstep(1.0, 0.55, length(p)) * mix(1.0, 0.6, materialParams.dusk);
+            material.baseColor = vec4(vec3(0.42, 0.27, 0.18) * mix(1.0, 0.3, materialParams.dusk) * a, a);
+            return;
+        }
+        if (uv.x < 1.5) {
+            float px = max(fwidth(uv.x), fwidth(uv.y)) * 1.2;
+            float r = length(uv);
+            col = vec3(1.0, 0.965, 0.90) * mix(1.0, 0.86, smoothstep(0.72, 1.0, r));
+            float sector = 0.5235988;
+            float a = atan(uv.x, uv.y);
+            float n = floor(a / sector + 0.5);
+            float b = a - n * sector;
+            vec2 q = vec2(sin(b), cos(b)) * r;
+            bool quarter = mod(n + 12.0, 3.0) < 0.5;
+            float tick = length(q - vec2(0.0, clamp(q.y, quarter ? 0.70 : 0.78, 0.82))) - (quarter ? 0.050 : 0.030);
+            col = mix(col, vec3(0.62, 0.44, 0.33), ink(tick, px));
+            vec3 t = materialParams.turns;
+            vec2 drop = uv - vec2(0.02, -0.035);
+            float shade = min(hand(drop, t.x, 0.0, 0.42, 0.062), hand(drop, t.y, 0.0, 0.66, 0.046));
+            col *= 1.0 - 0.18 * ink(shade, 0.10);
+            col = mix(col, vec3(0.29, 0.19, 0.15), ink(min(hand(uv, t.x, 0.0, 0.42, 0.062), hand(uv, t.y, 0.0, 0.66, 0.046)), px));
+            col = mix(col, vec3(0.90, 0.36, 0.36), ink(min(hand(uv, t.z, 0.16, 0.72, 0.014), r - 0.075), px));
+        } else {
+            col = uv.x < 2.5 ? vec3(0.76, 0.51, 0.31) : uv.x < 3.5 ? vec3(0.36, 0.63, 0.65) : vec3(0.93, 0.66, 0.62);
+            vec3 N = normalize(getWorldGeometricNormalVector());
+            col *= 0.72 + 0.42 * clamp((dot(N, vec3(0.4484, 0.7672, 0.4583)) + 0.3) / 1.3, 0.0, 1.0);
+        }
+        col *= mix(vec3(1.0), vec3(0.80, 0.66, 0.58), materialParams.dusk) * materialParams.roomTint;
+        material.baseColor = vec4(col, 1.0);
+    }
+}

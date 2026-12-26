@@ -48,7 +48,9 @@ data class PetSave(
     val naps: Int = 0,
     val hugs: Int = 0,
     val treats: Int = 0,
-    val energy: Float = 0.9f
+    val energy: Float = 0.9f,
+    /** When the present sleep ends by itself. */
+    val sleepUntil: Long = 0L
 )
 
 /**
@@ -76,6 +78,12 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
         private set
     var quiet = 0f
         private set
+    /** True when this visit is the first since the pet got up. */
+    var morning = false
+        private set
+    var hour = 12f
+        private set
+    private var now = 0L
     private var wishIn = 9f
     private var lastWish: Wish? = null
 
@@ -88,14 +96,27 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
             return (save.bond - from) / (LEVELS[l] - from)
         }
 
-    fun open(now: Long, day: Long) {
+    fun clock(now: Long, hour: Float) {
+        this.now = now
+        this.hour = hour
+    }
+
+    fun open(now: Long, day: Long, hour: Float) {
+        clock(now, hour)
         val hours = if (save.lastSeen == 0L) 0f else (now - save.lastSeen) / 3_600_000f
         missing = if (hours > 4f) 1f else 0f
         joy = 0.55f
-        energy = (energy + hours * 2f).coerceAtMost(1f)
+        val met = save.lastSeen != 0L
+        val gotUp = met && hours >= DayTime.sinceMorning(hour)
+        morning = gotUp && !DayTime.night(hour) && hour < 11f
+        energy = if (gotUp) maxOf(energy, 1f - DayTime.sinceMorning(hour) * 0.04f) else (energy + hours * 0.2f).coerceAtMost(1f)
+        // Closing the app for a moment does not put it to bed; coming back later in the night finds it asleep.
+        asleep = met && (now < save.sleepUntil || (DayTime.night(hour) && hours > 0.17f))
+        if (asleep) { if (now >= save.sleepUntil) save = save.copy(sleepUntil = bedUntil()) }
+        else save = save.copy(sleepUntil = 0L)
         val newDay = day != save.day
         save = save.copy(
-            fullness = (save.fullness - hours.coerceAtLeast(0f) * 0.05f).coerceIn(0.15f, 1f),
+            fullness = (save.fullness - hours.coerceAtLeast(0f) * 0.08f).coerceIn(0.15f, 1f),
             day = day,
             daysTogether = if (newDay) save.daysTogether + 1 else save.daysTogether,
             wishesToday = if (newDay) 0 else save.wishesToday
@@ -111,11 +132,11 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
         calm *= exp(-dt / if (touching) 30f else 5f)
         arousal *= exp(-dt / 3.2f)
         joy += (0.55f - joy) * (1f - exp(-dt / 45f))
-        save = save.copy(fullness = (save.fullness - dt * 0.00035f).coerceAtLeast(0.12f))
+        save = save.copy(fullness = (save.fullness - dt * 0.00010f).coerceAtLeast(0.12f))
         if (asleep) {
-            energy = (energy + dt * 0.02f).coerceAtMost(1f)
+            energy = (energy + dt * 0.0006f).coerceAtMost(1f)
         } else {
-            energy = (energy - dt * 0.0011f).coerceAtLeast(0.1f)
+            energy = (energy - dt * 0.00010f).coerceAtLeast(0.1f)
             if (hungry && wish != Wish.TREAT) wish = Wish.TREAT
             if (wish == null) {
                 wishIn -= dt
@@ -188,7 +209,15 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
     }
 
     val hungry get() = !asleep && save.fullness < 0.3f
-    val sleepy get() = !asleep && energy < 0.22f
+    /** Tired out by playing, whatever the hour. */
+    val spent get() = !asleep && energy < 0.22f
+    val sleepy get() = spent || (!asleep && DayTime.night(hour))
+    /** Slept enough to get up without being woken. */
+    val rested get() = asleep && now >= save.sleepUntil
+
+    /** Naps last 5 to 25 minutes; from the evening on it sleeps through. */
+    private fun bedUntil(): Long = now + if (DayTime.night(hour) || DayTime.evening(hour))
+        (DayTime.untilMorning(hour) * 3_600_000f).toLong() else ((5f + 20f * (1f - energy)) * 60_000f).toLong()
 
     /** Being left alone while the app is open. It only shows; it never costs bond. */
     val neglect: Neglect
@@ -209,7 +238,7 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
     fun played(points: Float) {
         comfort()
         joy = (joy + 0.08f).coerceAtMost(1f)
-        energy = (energy - 0.012f).coerceAtLeast(0.1f)
+        energy = (energy - 0.005f).coerceAtLeast(0.1f)
         gain(points)
     }
 
@@ -250,14 +279,16 @@ class PetMind(var save: PetSave, private val random: Random = Random.Default) {
     val drowsy get() = !asleep && calm > 0.86f && arousal < 0.15f
 
     fun fallAsleep() {
-        if (!asleep) save = save.copy(naps = save.naps + 1)
+        if (!asleep) save = save.copy(naps = save.naps + 1, sleepUntil = bedUntil())
         asleep = true
         wish = null
         wishIn = 14f
     }
 
     fun wake() {
+        if (rested) energy = 1f
         asleep = false
+        save = save.copy(sleepUntil = 0L)
         calm = 0.2f
         quiet = 0f
     }

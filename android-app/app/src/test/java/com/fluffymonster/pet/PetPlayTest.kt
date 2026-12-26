@@ -1,6 +1,7 @@
 package com.fluffymonster.pet
 
 import com.fluffymonster.pet.play.BallEvent
+import com.fluffymonster.pet.play.DayTime
 import com.fluffymonster.pet.play.Mood
 import com.fluffymonster.pet.play.Neglect
 import com.fluffymonster.pet.play.PetMind
@@ -36,6 +37,11 @@ class PetPlayTest {
         override fun onOrbit(dx: Float) { events += "orbit" }
         override fun onPinch(scale: Float) { events += "pinch" }
         override fun onBackgroundTap(x: Float, y: Float) { events += "background" }
+    }
+
+    private companion object {
+        const val MINUTE = 60_000L
+        const val HOUR = 60 * MINUTE
     }
 
     private val log = Log()
@@ -115,7 +121,7 @@ class PetPlayTest {
     @Test
     fun absenceNeverCostsBondAndEarnsAReunion() {
         val mind = PetMind(PetSave(1, bond = 50f, lastSeen = 1L, fullness = 1f))
-        mind.open(48L * 3_600_000L, 2L)
+        mind.open(48L * 3_600_000L, 2L, 15f)
         assertTrue(mind.missing > 0f)
         assertEquals(50f, mind.save.bond, 0f)
         assertTrue(mind.reunited())
@@ -148,12 +154,69 @@ class PetPlayTest {
     fun aTiredPetSleepsUntilRested() {
         val mind = PetMind(PetSave(1, energy = 0.15f))
         assertTrue(mind.sleepy)
+        mind.clock(0L, 14f)
         mind.fallAsleep()
-        for (i in 0 until 60) mind.tick(1f, false)
-        assertTrue(mind.energy > 0.97f)
+        mind.clock(5 * MINUTE, 14.1f)
+        assertFalse(mind.rested)
+        mind.clock(25 * MINUTE, 14.5f)
+        assertTrue(mind.rested)
         mind.wake()
+        assertEquals(1f, mind.energy, 0f)
         assertFalse(mind.sleepy)
         assertEquals(Neglect.NONE, mind.neglect)
+    }
+
+    @Test
+    fun aNightVisitFindsItAsleepUntilMorning() {
+        val mind = PetMind(PetSave(1, lastSeen = 1L))
+        mind.open(5 * HOUR, 1L, 23f)
+        assertTrue(mind.asleep)
+        mind.clock(13 * HOUR - MINUTE, 6.98f)
+        assertFalse(mind.rested)
+        mind.clock(13 * HOUR, 7f)
+        assertTrue(mind.rested)
+    }
+
+    @Test
+    fun wokenAtNightItStaysUpThroughAShortBreak() {
+        val mind = PetMind(PetSave(1, lastSeen = 1L))
+        mind.open(5 * HOUR, 1L, 23f)
+        mind.wake()
+        assertTrue(mind.sleepy)
+        mind.close(5 * HOUR)
+        mind.open(5 * HOUR + MINUTE, 1L, 23.02f)
+        assertFalse(mind.asleep)
+        mind.close(5 * HOUR + MINUTE)
+        mind.open(6 * HOUR, 1L, 24f - 0.01f)
+        assertTrue(mind.asleep)
+    }
+
+    @Test
+    fun morningBringsItBackAwakeAndRested() {
+        val mind = PetMind(PetSave(1, lastSeen = 1L, energy = 0.2f, sleepUntil = 9 * HOUR))
+        mind.open(10 * HOUR, 1L, 8f)
+        assertFalse(mind.asleep)
+        assertTrue(mind.morning)
+        assertTrue(mind.energy > 0.9f)
+    }
+
+    @Test
+    fun aFirstMeetingAtNightIsAwake() {
+        val mind = PetMind(PetSave(1))
+        mind.open(HOUR, 1L, 2f)
+        assertFalse(mind.asleep)
+    }
+
+    @Test
+    fun theSkyNeverJumps() {
+        val tint = FloatArray(3)
+        var last = DayTime.sky(0f, tint)
+        for (i in 1..2400) {
+            val dark = DayTime.sky(i / 100f, tint)
+            assertTrue(kotlin.math.abs(dark - last) < 0.01f)
+            last = dark
+        }
+        assertEquals(DayTime.sky(0f, tint), last, 0f)
     }
 
     @Test

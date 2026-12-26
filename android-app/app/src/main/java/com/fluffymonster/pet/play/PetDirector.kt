@@ -85,6 +85,7 @@ class PetDirector(
     private val gripV = FloatArray(2)
     private val p = FloatArray(3)
     private val s = FloatArray(2)
+    private val light = FloatArray(3)
 
     private var treat: Treat? = null
     private var foodHeld = false
@@ -166,16 +167,30 @@ class PetDirector(
     private var lastLevel = mind.level
     var tiltX = 0f
     var tiltY = 0f
-    var scene = 0
+    /** -1 follows the time of day. */
+    var scene = -1
         set(v) {
-            field = v.coerceIn(0, SCENES.size - 1)
+            field = v.coerceIn(-1, SCENES.size - 1)
         }
 
     init {
         snapScene()
     }
 
-    fun snapScene() = blendScene(1f)
+    fun snapScene() = blendScene(1f, 1f)
+
+    /** Coming back while it sleeps finds it already in bed. */
+    fun arrive() {
+        if (mind.asleep && !inBed) {
+            BED.copyInto(stand); BED.copyInto(rig.place)
+            hop = -1f; inBed = true; bedtime = false; greet = false
+            rig.play(Clip.IDLE_CALM, 0.01f)
+            rig.recline = 1f; rig.drowsy = 1f
+            stage.grounded = 0f
+            blanket.height = 1f
+        }
+        snapScene()
+    }
 
     fun update(dt: Float, nowMs: Long) {
         now = nowMs
@@ -377,6 +392,11 @@ class PetDirector(
 
     override fun onBackgroundTap(x: Float, y: Float) {
         ring(x, y)
+        stage.unproject(x, y, PetStage.CLOCK[2], p)
+        if (hypot(p[0] - PetStage.CLOCK[0], p[1] - PetStage.CLOCK[1]) < PetStage.CLOCK_RADIUS * 1.4f) {
+            val minutes = (mind.hour * 60f).toInt()
+            toast("现在是${DayTime.words(minutes / 60, minutes % 60)}")
+        }
         stage.unproject(x, y, 1.0f, p)
         lookAside(p[0], p[1], 1.6f)
         if (mind.asleep) return
@@ -428,7 +448,7 @@ class PetDirector(
         voice.play(Sound.WHIMPER, 0.7f)
         giggleIn = 1.6f
         sparks(Spark.HEART, 8)
-        toast("你回来啦！我一直在等你")
+        toast(if (mind.morning) "早安！我一直在等你" else "你回来啦！我一直在等你")
         return true
     }
 
@@ -449,7 +469,8 @@ class PetDirector(
 
     /** Woken early it just yawns; after a full sleep it goes through the whole morning routine. */
     private fun wake() {
-        val rested = mind.energy > 0.6f
+        val rested = mind.rested
+        val night = DayTime.night(mind.hour)
         mind.wake()
         left = Neglect.NONE
         yawn()
@@ -458,6 +479,7 @@ class PetDirector(
         greet = rested
         stayIn = if (rested) MORNING - 1.0f else 1.4f
         if (rested) waking = MORNING
+        else toast(if (night) "唔…这么晚还来看我呀" else "唔…你来啦")
     }
 
     /** Yawn, long stretch, shake the fur out, then say good morning. */
@@ -487,8 +509,8 @@ class PetDirector(
 
         if (mind.sleepy) {
             left = Neglect.NONE
-            if (mind.quiet > 13f && yawnTime <= 0f) { nod(); return true }
-            if (needIn < 0f) { needIn = 5.5f; yawn() }
+            if (mind.quiet > (if (mind.spent) 13f else 30f) && yawnTime <= 0f) { nod(); return true }
+            if (needIn < 0f) { needIn = if (mind.spent) 5.5f else 14f; yawn() }
             return true
         }
         val stage = mind.neglect
@@ -556,7 +578,7 @@ class PetDirector(
                 rig.play(Clip.WAVE, 0.3f)
                 voice.play(Sound.HELLO)
                 sparks(Spark.STAR, 4)
-                toast("睡饱啦，早安！")
+                toast(if (mind.hour in 5f..11f) "睡饱啦，早安！" else "睡饱啦！")
             }
         }
         val k = 1f - exp(-9f * dt)
@@ -759,7 +781,7 @@ class PetDirector(
                 project(rig.head[0] + 0.16f, rig.head[1] + 0.16f, rig.head[2] + 0.1f)
                 spark(Spark.SLEEP, s[0], s[1], 1)
             }
-            if (mind.energy > 0.97f) wake()
+            if (mind.rested) wake()
         }
 
         val k = 1f - exp(-6f * dt)
@@ -813,7 +835,7 @@ class PetDirector(
             2, 3 -> lookAside((Random.nextFloat() - 0.5f) * 2.4f, 0.5f + Random.nextFloat() * 0.8f, 1.4f)
             4 -> { rig.play(Clip.WAVE, 0.35f); voice.play(Sound.HELLO, 0.6f) }
             5 -> { lookAside(0f, 0.12f, 1.2f); voice.play(Sound.CURIOUS, 0.4f) }
-            6 -> if (mind.energy < 0.4f) yawn() else { rig.bounce(0.10f); voice.play(Sound.COO, 0.5f) }
+            6 -> if (mind.energy < 0.4f || DayTime.evening(mind.hour)) yawn() else { rig.bounce(0.10f); voice.play(Sound.COO, 0.5f) }
             7 -> { rig.ruffle(0.4f, 0.2f, 0f); gust = 0.012f }
             else -> rig.requestBlink()
         }
@@ -844,15 +866,18 @@ class PetDirector(
         }
         stage.parallaxX += (tiltX - stage.parallaxX) * (1f - exp(-4f * dt))
         stage.parallaxY += (tiltY - stage.parallaxY) * (1f - exp(-4f * dt))
-        blendScene(1f - exp(-2.2f * dt))
+        (1f - exp(-2.2f * dt)).let { blendScene(it, it * 0.6f) }
     }
 
-    private fun blendScene(k: Float) {
-        val look = SCENES[scene]
-        // Lights go down for bed whatever the hour.
-        stage.dusk += ((if (look.dark || (inBed && mind.asleep)) 1f else 0f) - stage.dusk) * k * 0.6f
+    private fun blendScene(k: Float, lampK: Float) {
+        val look = SCENES.getOrNull(scene)
+        var dark = if (look == null) DayTime.sky(mind.hour, light) else { look.tint.copyInto(light); if (look.dark) 1f else 0f }
+        // A daytime nap draws the light down without turning the window to night.
+        val nap = if (inBed && mind.asleep) (1f - dark) * 0.22f else 0f
+        dark = maxOf(dark, nap)
+        stage.dusk += (dark - stage.dusk) * lampK
         for (i in 0..2) {
-            stage.roomTint[i] += (look.tint[i] - stage.roomTint[i]) * k
+            stage.roomTint[i] += (light[i] * (1f - nap) - stage.roomTint[i]) * k
             stage.moodTint[i] = stage.roomTint[i] * (1f + (LAMP[i] - 1f) * stage.dusk)
         }
     }
@@ -1255,7 +1280,7 @@ class PetDirector(
         val sv = mind.save
         val ui = PetUi(
             mind.mood, mind.level, (mind.levelProgress * 100).toInt() / 100f, mind.wish, if (ball.active) ball.rally else 0, combo,
-            sv.copy(bond = 0f, energy = 0f, lastSeen = 0L, fullness = (sv.fullness * 20).toInt() / 20f), scene, stage.dusk > 0.5f
+            sv.copy(bond = 0f, energy = 0f, lastSeen = 0L, sleepUntil = 0L, fullness = (sv.fullness * 20).toInt() / 20f), scene, stage.dusk > 0.5f
         )
         if (ui != lastUi) { lastUi = ui; onUi(ui) }
     }

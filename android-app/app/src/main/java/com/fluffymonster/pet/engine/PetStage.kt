@@ -106,6 +106,9 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         private const val NEAR = 0.1
         private const val SHELLS = 8
         const val REST_ZOOM = 0.69f
+        /** Centre of the wall clock, just off the wall. */
+        val CLOCK = floatArrayOf(-0.145f, 1.30f, -1.335f)
+        const val CLOCK_RADIUS = 0.115f
         const val REST_Y = 0.53f
         const val BUBBLES = 14
         private val FACE_MESHES = listOf("MonsterHappyMouth", "MonsterOohMouth", "MonsterSadMouth", "MonsterTongue", "MonsterTear_L", "MonsterTear_R")
@@ -148,6 +151,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     private var weaveQuad = 0
     private var quality = 0
     private lateinit var room: MaterialInstance
+    private lateinit var clock: MaterialInstance
     private val blobs = FloatArray(20)
     val props = LinkedHashMap<String, Prop>()
     private lateinit var tear: MaterialInstance
@@ -257,6 +261,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         picker = TouchPicker(coat)
 
         buildRoom()
+        buildClock()
         buildWeave()
         val sphere = sphere(24, 16)
         bubbleMaterial = material("toy_bubble").apply { setParameter("time", 0f) }
@@ -540,6 +545,8 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         }
         room.setParameter("roomTint", roomTint[0], roomTint[1], roomTint[2])
         room.setParameter("dusk", dusk)
+        clock.setParameter("roomTint", roomTint[0], roomTint[1], roomTint[2])
+        clock.setParameter("dusk", dusk)
         room.setParameter("grounded", grounded)
         room.setParameter("blobs", FloatElement.FLOAT4, blobs, 0, 5)
         room.setParameter("footL", rig.footL[0], rig.footL[1], rig.footL[2])
@@ -619,6 +626,68 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     private fun placeLens(width: Int, height: Int) {
         val at = IntArray(2).also(surfaceView::getLocationOnScreen)
         lightfield?.resize(width, height, at[0], at[1])
+    }
+
+    /** A wall clock with the pet's ears, in the gap between shelf and window. */
+    private fun buildClock() {
+        val v = ArrayList<Float>()
+        val idx = ArrayList<Short>()
+        fun grid(nu: Int, nv: Int, at: (Float, Float) -> FloatArray) {
+            val first = v.size / 9
+            for (j in 0..nv) for (i in 0..nu) {
+                val a = at(i.toFloat() / nu, j.toFloat() / nv)
+                val w = (1f + a[5]).coerceAtLeast(1e-4f)
+                val l = 1f / sqrt(a[3] * a[3] + a[4] * a[4] + w * w)
+                v += listOf(CLOCK[0] + a[0], CLOCK[1] + a[1], CLOCK[2] + a[2], a[6], a[7], -a[4] * l, a[3] * l, 0f, w * l)
+            }
+            for (j in 0 until nv) for (i in 0 until nu) {
+                val a = first + j * (nu + 1) + i
+                val b = a + nu + 1
+                for (q in intArrayOf(a, a + 1, b, a + 1, b + 1, b)) idx += q.toShort()
+            }
+        }
+        val turn = 2f * PI.toFloat()
+        val r = CLOCK_RADIUS
+        fun disc(x: Float, y: Float, z: Float, size: Float, mark: Float) = grid(40, 1) { u, w ->
+            val c = cos(u * turn) * (1f - w); val s = sin(u * turn) * (1f - w)
+            floatArrayOf(x + c * size, y + s * size, z, 0f, 0f, 1f, mark + c, s)
+        }
+        fun dome(x: Float, y: Float, z: Float, size: Float, deep: Float, mark: Float) = grid(20, 5) { u, w ->
+            val a = w * turn / 4f
+            val c = cos(u * turn); val s = sin(u * turn)
+            floatArrayOf(x + c * cos(a) * size, y + s * cos(a) * size, z + sin(a) * deep, c * cos(a), s * cos(a), sin(a), mark, 0f)
+        }
+        disc(0.012f, -0.022f, -0.004f, r * 1.42f, 12f)
+        for (side in intArrayOf(-1, 1)) {
+            dome(side * r * 0.80f, r * 0.84f, 0f, r * 0.40f, 0.016f, 3f)
+            dome(side * r * 0.82f, r * 0.86f, 0.010f, r * 0.25f, 0.010f, 4f)
+        }
+        disc(0f, 0f, 0.012f, r, 0f)
+        grid(40, 10) { u, w ->
+            val a = w * turn
+            val c = cos(u * turn); val s = sin(u * turn)
+            val rim = r + r * 0.11f * cos(a)
+            floatArrayOf(c * rim, s * rim, 0.012f + r * 0.13f * sin(a), c * cos(a), s * cos(a), sin(a), 2f, 0f)
+        }
+        val vb = VertexBuffer.Builder().vertexCount(v.size / 9).bufferCount(1)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 36)
+            .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 12, 36)
+            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.FLOAT4, 20, 36).build(engine)
+        vb.setBufferAt(engine, 0, floats(v.toFloatArray()))
+        val ib = IndexBuffer.Builder().indexCount(idx.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
+        ib.setBuffer(engine, shorts(idx.toShortArray()))
+        vertexBuffers += vb; indexBuffers += ib
+        clock = material("clock").apply { setParameter("turns", 0f, 0f, 0f) }
+        val e = EntityManager.get().create()
+        RenderableManager.Builder(1).boundingBox(Box(CLOCK[0], CLOCK[1], CLOCK[2], 0.3f, 0.3f, 0.1f))
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib)
+            .material(0, clock).castShadows(false).receiveShadows(false).priority(0).build(engine, e)
+        scene.addEntity(e)
+        entities += e
+    }
+
+    fun setClock(secondOfDay: Int) {
+        clock.setParameter("turns", secondOfDay % 43200 / 43200f, secondOfDay % 3600 / 3600f, secondOfDay % 60 / 60f)
     }
 
     private fun buildWeave() {

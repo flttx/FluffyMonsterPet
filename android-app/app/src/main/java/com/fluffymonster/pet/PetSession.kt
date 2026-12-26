@@ -19,6 +19,7 @@ import com.fluffymonster.pet.play.PetStore
 import com.fluffymonster.pet.play.PetUi
 import com.fluffymonster.pet.play.Spark
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.math.sqrt
 
 /** Glue between Android (touch, sensors, vsync, lifecycle) and the pet. Main thread only. */
@@ -40,6 +41,8 @@ class PetSession(
     private var running = false
     private var lastNanos = 0L
     private var lastSave = 0L
+    private var clockSecond = -1
+    private var hour = 12f
     private var lastShake = 0L
     private var restX = 0f
     private var restY = Float.NaN
@@ -79,7 +82,9 @@ class PetSession(
         applyDepth()
         running = true
         lastNanos = 0L
-        mind.open(System.currentTimeMillis(), LocalDate.now().toEpochDay())
+        readClock()
+        mind.open(System.currentTimeMillis(), LocalDate.now().toEpochDay(), hour)
+        director.arrive()
         Choreographer.getInstance().postFrameCallback(this)
         accelerometer?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
     }
@@ -100,6 +105,15 @@ class PetSession(
         stage.destroy()
     }
 
+    private fun readClock() {
+        val time = LocalTime.now()
+        if (time.second == clockSecond) return
+        clockSecond = time.second
+        hour = time.toSecondOfDay() / 3600f
+        mind.clock(System.currentTimeMillis(), hour)
+        stage.setClock(time.toSecondOfDay())
+    }
+
     override fun doFrame(nanos: Long) {
         if (!running) return
         Choreographer.getInstance().postFrameCallback(this)
@@ -109,6 +123,7 @@ class PetSession(
         val raw = if (lastNanos == 0L) 1f / 60f else (nanos - lastNanos) * 1e-9f
         lastNanos = nanos
         if (!deep) pacer.frame(raw)?.let(stage::setQuality)
+        readClock()
         val began = System.nanoTime()
         director.update(raw.coerceIn(0.001f, 0.05f), android.os.SystemClock.uptimeMillis())
         pacer.work += System.nanoTime() - began
