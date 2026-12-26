@@ -21,6 +21,10 @@ class PetStore(context: Context) {
     var portrait: String?
         get() = p.getString("portrait", null)
         set(v) = p.edit().putString("portrait", v).apply()
+    /** How much the far room is softened in 3D: 0 crisp, 1 soft, 2 softer. */
+    var soft: Int
+        get() = p.getInt("soft", 1)
+        set(v) = p.edit().putInt("soft", v).apply()
     var hintsSeen: Int
         get() = p.getInt("hints", 0)
         set(v) = p.edit().putInt("hints", v).apply()

@@ -8,6 +8,7 @@ material {
     parameters : [
         { type : sampler2d, name : day, precision : medium },
         { type : sampler2d, name : night, precision : medium },
+        { type : float2, name : far },
         { type : float, name : dusk },
         { type : float3, name : roomTint },
         { type : float3, name : footL },
@@ -29,12 +30,16 @@ fragment {
         prepareMaterial(material);
         // Both lights are baked and already display-encoded.
         vec2 uv = getUV0();
-        vec3 col;
-        if (materialParams.dusk < 0.004) col = texture(materialParams_day, uv).rgb;
-        else if (materialParams.dusk > 0.996) col = texture(materialParams_night, uv).rgb;
-        else col = mix(texture(materialParams_day, uv).rgb, texture(materialParams_night, uv).rgb, materialParams.dusk);
-        col *= materialParams.roomTint;
         vec3 w = getUserWorldPosition();
+        // Behind the glass the eyes disagree most; softer, paler detail there hides the doubled edges.
+        float deep = clamp((-0.25 - w.z) / 1.0, 0.0, 1.0);
+        float bias = materialParams.far.x * deep;
+        vec3 col;
+        if (materialParams.dusk < 0.004) col = texture(materialParams_day, uv, bias).rgb;
+        else if (materialParams.dusk > 0.996) col = texture(materialParams_night, uv, bias).rgb;
+        else col = mix(texture(materialParams_day, uv, bias).rgb, texture(materialParams_night, uv, bias).rgb, materialParams.dusk);
+        col = mix(col, mix(vec3(0.86, 0.66, 0.53), vec3(0.42, 0.28, 0.21), materialParams.dusk), materialParams.far.y * deep);
+        col *= materialParams.roomTint;
         if (w.y < 0.035) {
             vec2 p = w.xz;
             float dy = materialParams.pelvis.y - 0.155;

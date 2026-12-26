@@ -152,6 +152,7 @@ fun PetScreen() {
     val flash = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     var depth by remember { mutableStateOf(store.depth) }
+    var soft by remember { mutableStateOf(store.soft) }
     var muted by remember { mutableStateOf(store.muted) }
     var hint by remember { mutableStateOf<String?>(null) }
     var headX by remember { mutableFloatStateOf(0f) }
@@ -254,7 +255,7 @@ fun PetScreen() {
             ToyShelf(session?.director, ui.level)
         }
 
-        Journal(journal, ui, photos, { opened = it }, { journal = false }, onScene = {
+        Journal(journal, ui, if (depth) soft else null, { soft = it; store.soft = it; session?.applyDepth() }, photos, { opened = it }, { journal = false }, onScene = {
             store.scene = it
             session?.director?.scene = it
         }, onReplay = { journal = false; session?.director?.replayIntro() })
@@ -481,7 +482,7 @@ private fun DrawScope.bubbleArt() {
 }
 
 @Composable
-private fun Journal(open: Boolean, ui: PetUi, photos: List<AlbumPhoto>, onPhoto: (Int) -> Unit, onClose: () -> Unit, onScene: (Int) -> Unit, onReplay: () -> Unit) {
+private fun Journal(open: Boolean, ui: PetUi, soft: Int?, onSoft: (Int) -> Unit, photos: List<AlbumPhoto>, onPhoto: (Int) -> Unit, onClose: () -> Unit, onScene: (Int) -> Unit, onReplay: () -> Unit) {
     AnimatedVisibility(open, enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {
         Box(Modifier.fillMaxSize().background(Color(0x73301E16)).clickable(remember { MutableInteractionSource() }, null, onClick = onClose))
     }
@@ -514,6 +515,12 @@ private fun Journal(open: Boolean, ui: PetUi, photos: List<AlbumPhoto>, onPhoto:
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (u in Unlock.entries) Gift(u, u.openAt(ui.level), Modifier.weight(1f))
+                }
+                if (soft != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("3D 远景", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Cocoa)
+                    listOf("清晰", "柔和", "更柔").forEachIndexed { i, name ->
+                        WideButton(name, if (soft == i) Coral else Color(0xFFF1E3CF), if (soft == i) Color.White else Cocoa, Modifier.weight(1f)) { onSoft(i) }
+                    }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("相册", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Cocoa)

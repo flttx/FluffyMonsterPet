@@ -8,6 +8,7 @@ material {
     requires : [ uv0, tangents ],
     parameters : [
         { type : float3, name : roomTint },
+        { type : float2, name : far },
         { type : float, name : dusk },
         { type : float3, name : turns }
     ]
@@ -39,24 +40,27 @@ fragment {
             float r = length(uv);
             col = vec3(1.0, 0.965, 0.90) * mix(1.0, 0.86, smoothstep(0.72, 1.0, r));
             float sector = 0.5235988;
+            // Softened, the dial keeps only what reads across disagreeing eyes: bold hands and the quarters.
+            float bold = step(0.01, materialParams.far.y);
             float a = atan(uv.x, uv.y);
             float n = floor(a / sector + 0.5);
             float b = a - n * sector;
             vec2 q = vec2(sin(b), cos(b)) * r;
             bool quarter = mod(n + 12.0, 3.0) < 0.5;
             float tick = length(q - vec2(0.0, clamp(q.y, quarter ? 0.70 : 0.78, 0.82))) - (quarter ? 0.050 : 0.030);
-            col = mix(col, vec3(0.62, 0.44, 0.33), ink(tick, px));
+            col = mix(col, vec3(0.62, 0.44, 0.33), ink(tick, px) * (quarter ? 1.0 : 1.0 - bold));
             vec3 t = materialParams.turns;
             vec2 drop = uv - vec2(0.02, -0.035);
             float shade = min(hand(drop, t.x, 0.0, 0.42, 0.062), hand(drop, t.y, 0.0, 0.66, 0.046));
             col *= 1.0 - 0.18 * ink(shade, 0.10);
-            col = mix(col, vec3(0.29, 0.19, 0.15), ink(min(hand(uv, t.x, 0.0, 0.42, 0.062), hand(uv, t.y, 0.0, 0.66, 0.046)), px));
-            col = mix(col, vec3(0.90, 0.36, 0.36), ink(min(hand(uv, t.z, 0.16, 0.72, 0.014), r - 0.075), px));
+            col = mix(col, vec3(0.29, 0.19, 0.15), ink(min(hand(uv, t.x, 0.0, 0.42, 0.062), hand(uv, t.y, 0.0, 0.66, 0.046)) - 0.035 * bold, px));
+            col = mix(col, vec3(0.90, 0.36, 0.36), ink(min(hand(uv, t.z, 0.16, 0.72, 0.014) + bold, r - 0.075), px));
         } else {
             col = uv.x < 2.5 ? vec3(0.76, 0.51, 0.31) : uv.x < 3.5 ? vec3(0.36, 0.63, 0.65) : uv.x < 4.5 ? vec3(0.93, 0.66, 0.62)
                 : uv.x < 5.5 ? vec3(0.93, 0.71, 0.32) : uv.x < 6.5 ? vec3(0.98, 0.93, 0.84) : vec3(1.0, 0.85, 0.48);
             vec3 N = normalize(getWorldGeometricNormalVector());
             col *= 0.72 + 0.42 * clamp((dot(N, vec3(0.4484, 0.7672, 0.4583)) + 0.3) / 1.3, 0.0, 1.0);
+            col = mix(col, vec3(0.90, 0.68, 0.54), materialParams.far.y);
         }
         if (uv.x > 6.5 && uv.x < 7.5) {
             material.baseColor = vec4(mix(col, vec3(1.0, 0.90, 0.60), 0.85 * materialParams.dusk), 1.0);

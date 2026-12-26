@@ -120,6 +120,7 @@ class PetSession(
     fun applyDepth(): Boolean {
         val lens = if (store.depth) Lens.ofThisDevice() else null
         stage.lens = lens
+        stage.soft = store.soft
         return lens != null || !store.depth
     }
 

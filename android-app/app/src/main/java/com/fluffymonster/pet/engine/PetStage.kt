@@ -120,6 +120,8 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         private const val PORTRAIT_W = 0.165f
         private const val PORTRAIT_H = 0.258f
         private const val PHOTO_WIDTH = 720
+        private val FAR_BLUR = floatArrayOf(0f, 2f, 3.5f)
+        private val FAR_HAZE = floatArrayOf(0f, 0.18f, 0.40f)
         const val REST_Y = 0.53f
         const val BUBBLES = 14
         private val FACE_MESHES = listOf("MonsterHappyMouth", "MonsterOohMouth", "MonsterSadMouth", "MonsterTongue", "MonsterTear_L", "MonsterTear_R")
@@ -201,6 +203,9 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
             field = v
             coat.length = v
         }
+
+    /** 0 crisp to 2 softest; only matters in 3D. */
+    var soft = 1
 
     /** Non-null turns glasses-free 3D on. */
     var lens: Lens? = null
@@ -564,6 +569,9 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         }
         room.setParameter("roomTint", roomTint[0], roomTint[1], roomTint[2])
         room.setParameter("dusk", dusk)
+        val far = if (lightfield != null) soft else 0
+        room.setParameter("far", FAR_BLUR[far], FAR_HAZE[far])
+        clock.setParameter("far", FAR_BLUR[far], FAR_HAZE[far])
         for (m in arrayOf(clock, photo)) {
             m.setParameter("roomTint", roomTint[0], roomTint[1], roomTint[2])
             m.setParameter("dusk", dusk)
