@@ -1,0 +1,21 @@
+material {
+    name : Photo,
+    flipUV : false,
+    shadingModel : unlit,
+    blending : opaque,
+    requires : [ uv0 ],
+    parameters : [
+        { type : sampler2d, name : photo },
+        { type : float3, name : roomTint },
+        { type : float, name : dusk }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 col = texture(materialParams_photo, getUV0()).rgb;
+        col *= mix(vec3(1.0), vec3(0.80, 0.66, 0.58), materialParams.dusk) * materialParams.roomTint;
+        material.baseColor = vec4(col, 1.0);
+    }
+}

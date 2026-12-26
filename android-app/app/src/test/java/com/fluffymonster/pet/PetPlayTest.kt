@@ -1,7 +1,11 @@
 package com.fluffymonster.pet
 
 import com.fluffymonster.pet.play.BallEvent
+import com.fluffymonster.pet.play.Album
 import com.fluffymonster.pet.play.DayTime
+import com.fluffymonster.pet.play.PaperPlane
+import com.fluffymonster.pet.play.PetDirector
+import com.fluffymonster.pet.play.Unlock
 import com.fluffymonster.pet.play.Mood
 import com.fluffymonster.pet.play.Neglect
 import com.fluffymonster.pet.play.PetMind
@@ -217,6 +221,41 @@ class PetPlayTest {
             last = dark
         }
         assertEquals(DayTime.sky(0f, tint), last, 0f)
+    }
+
+    @Test
+    fun everyLevelBringsSomethingNew() {
+        for (level in 2..PetMind.TITLES.size)
+            assertEquals(1, PetDirector.SCENES.count { it.level == level } + Unlock.entries.count { it.level == level })
+        assertFalse(Unlock.PLANE.openAt(5))
+        assertTrue(Unlock.PLANE.openAt(8))
+    }
+
+    @Test
+    fun aPaperPlaneStaysInFrontAndCanAlwaysBeCaught() {
+        for (vx in listOf(-9f, -1f, 0f, 1f, 9f)) for (vy in listOf(-5f, 0f, 9f)) {
+            val plane = PaperPlane()
+            plane.take(0.1f, 0.5f, 0.36f)
+            plane.throwBy(vx, vy)
+            assertTrue(kotlin.math.abs(plane.goal[0]) <= PaperPlane.REACH)
+            repeat(300) {
+                plane.step(1f / 60f)
+                assertTrue(plane.at[2] > 0.09f && plane.at[1] >= PaperPlane.FLOOR)
+            }
+            assertEquals(PaperPlane.State.LANDED, plane.state)
+            assertTrue(plane.catchable)
+            plane.caught()
+            assertFalse(plane.wanted)
+        }
+    }
+
+    @Test
+    fun aFullAlbumDropsSnapshotsBeforeMilestones() {
+        fun photo(time: Long, tag: String) = Album.read(java.io.File("$time-$tag.jpg"))!!
+        val photos = listOf(photo(1, "hug"), photo(2, "level5")) + (3L..Album.LIMIT + 2L).map { photo(it, Album.SNAP) }
+        assertEquals(listOf(3L, 4L), Album.surplus(photos).map { it.time })
+        assertEquals("成为「贴心搭子」", photos[1].caption)
+        assertEquals(null, Album.read(java.io.File("5.part")))
     }
 
     @Test

@@ -1,7 +1,10 @@
 package com.fluffymonster.pet.engine
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.opengl.Matrix
+import android.os.Handler
+import android.os.Looper
 import android.view.Surface
 import android.view.SurfaceView
 import com.fluffymonster.pet.touch.TouchHit
@@ -15,6 +18,7 @@ import com.google.android.filament.IndexBuffer
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.MaterialInstance.FloatElement
+import com.google.android.filament.RenderTarget
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.SwapChain
@@ -59,7 +63,7 @@ class StageAssets(context: Context) {
     }
 }
 
-/** A round toy drawn in the scene; the game owns its motion. */
+/** A small toy drawn in the scene; the game owns its motion. */
 class Toy internal constructor(internal val entity: Int, val material: MaterialInstance?) {
     var visible = false
     var x = 0f
@@ -67,6 +71,9 @@ class Toy internal constructor(internal val entity: Int, val material: MaterialI
     var z = 0f
     var radius = 0.05f
     var squash = 0f
+    var heading = 0f
+    var pitch = 0f
+    var bank = 0f
 }
 
 /** Everything the fur shader needs to know about recent touches. Slots 0-1 are live fingers, 2-5 fading strokes. */
@@ -109,6 +116,10 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         /** Centre of the wall clock, just off the wall. */
         val CLOCK = floatArrayOf(-0.145f, 1.30f, -1.335f)
         const val CLOCK_RADIUS = 0.115f
+        private val PORTRAIT = floatArrayOf(-0.60f, 0.93f, -1.335f)
+        private const val PORTRAIT_W = 0.165f
+        private const val PORTRAIT_H = 0.258f
+        private const val PHOTO_WIDTH = 720
         const val REST_Y = 0.53f
         const val BUBBLES = 14
         private val FACE_MESHES = listOf("MonsterHappyMouth", "MonsterOohMouth", "MonsterSadMouth", "MonsterTongue", "MonsterTear_L", "MonsterTear_R")
@@ -152,6 +163,12 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     private var quality = 0
     private lateinit var room: MaterialInstance
     private lateinit var clock: MaterialInstance
+    private lateinit var photo: MaterialInstance
+    private var buntingEntity = 0
+    private var portraitEntities = IntArray(0)
+    private var portraitTexture: Texture? = null
+    private var shutter: ((Bitmap) -> Unit)? = null
+    private var darkroom: Darkroom? = null
     private val blobs = FloatArray(20)
     val props = LinkedHashMap<String, Prop>()
     private lateinit var tear: MaterialInstance
@@ -163,6 +180,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     val bubbles: List<Toy>
     val ball: Toy
     val food: Toy
+    val plane: Toy
     val crumbs: List<Toy>
 
     // Look, written by the director.
@@ -261,13 +279,14 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         picker = TouchPicker(coat)
 
         buildRoom()
-        buildClock()
+        decorate()
         buildWeave()
         val sphere = sphere(24, 16)
         bubbleMaterial = material("toy_bubble").apply { setParameter("time", 0f) }
         bubbles = List(BUBBLES) { toy(sphere, bubbleMaterial, 6) }
         ball = toy(sphere, toyFood(0.72f, 0.045f, 0.04f, 0.6f), 4)
         food = toy(sphere, toyFood(0.80f, 0.10f, 0.16f, 1f), 4)
+        plane = toy(crafted(Craft.plane()), toyFood(0.92f, 0.86f, 0.74f, 0f), 4).apply { radius = 0.085f }
         val crumb = toyFood(0.85f, 0.42f, 0.18f, 0.2f)
         crumbs = List(10) { toy(sphere, crumb, 4) }
         attachSurface()
@@ -545,8 +564,10 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         }
         room.setParameter("roomTint", roomTint[0], roomTint[1], roomTint[2])
         room.setParameter("dusk", dusk)
-        clock.setParameter("roomTint", roomTint[0], roomTint[1], roomTint[2])
-        clock.setParameter("dusk", dusk)
+        for (m in arrayOf(clock, photo)) {
+            m.setParameter("roomTint", roomTint[0], roomTint[1], roomTint[2])
+            m.setParameter("dusk", dusk)
+        }
         room.setParameter("grounded", grounded)
         room.setParameter("blobs", FloatElement.FLOAT4, blobs, 0, 5)
         room.setParameter("footL", rig.footL[0], rig.footL[1], rig.footL[2])
@@ -582,8 +603,9 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         crumbs.forEach(::place)
         place(ball)
         place(food)
+        place(plane)
         var i = 0
-        shade(i++, ball.visible, ball.x, ball.y, ball.z, ball.radius)
+        (if (plane.visible) plane else ball).let { shade(i++, it.visible, it.x, it.y, it.z, it.radius) }
         shade(i++, food.visible, food.x, food.y, food.z, food.radius)
         for ((name, p) in props) {
             place(p)
@@ -619,6 +641,11 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         if (!t.visible) return
         Matrix.setIdentityM(scratch, 0)
         Matrix.translateM(scratch, 0, t.x, t.y, t.z)
+        if (t.heading != 0f || t.pitch != 0f || t.bank != 0f) {
+            Matrix.rotateM(scratch, 0, t.heading, 0f, 1f, 0f)
+            Matrix.rotateM(scratch, 0, t.pitch, 1f, 0f, 0f)
+            Matrix.rotateM(scratch, 0, t.bank, 0f, 0f, 1f)
+        }
         Matrix.scaleM(scratch, 0, t.radius * (1f + t.squash * 0.5f), t.radius * (1f - t.squash), t.radius * (1f + t.squash * 0.5f))
         engine.transformManager.setTransform(engine.transformManager.getInstance(t.entity), scratch)
     }
@@ -628,62 +655,98 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         lightfield?.resize(width, height, at[0], at[1])
     }
 
-    /** A wall clock with the pet's ears, in the gap between shelf and window. */
-    private fun buildClock() {
-        val v = ArrayList<Float>()
-        val idx = ArrayList<Short>()
-        fun grid(nu: Int, nv: Int, at: (Float, Float) -> FloatArray) {
-            val first = v.size / 9
-            for (j in 0..nv) for (i in 0..nu) {
-                val a = at(i.toFloat() / nu, j.toFloat() / nv)
-                val w = (1f + a[5]).coerceAtLeast(1e-4f)
-                val l = 1f / sqrt(a[3] * a[3] + a[4] * a[4] + w * w)
-                v += listOf(CLOCK[0] + a[0], CLOCK[1] + a[1], CLOCK[2] + a[2], a[6], a[7], -a[4] * l, a[3] * l, 0f, w * l)
-            }
-            for (j in 0 until nv) for (i in 0 until nu) {
-                val a = first + j * (nu + 1) + i
-                val b = a + nu + 1
-                for (q in intArrayOf(a, a + 1, b, a + 1, b + 1, b)) idx += q.toShort()
-            }
-        }
-        val turn = 2f * PI.toFloat()
-        val r = CLOCK_RADIUS
-        fun disc(x: Float, y: Float, z: Float, size: Float, mark: Float) = grid(40, 1) { u, w ->
-            val c = cos(u * turn) * (1f - w); val s = sin(u * turn) * (1f - w)
-            floatArrayOf(x + c * size, y + s * size, z, 0f, 0f, 1f, mark + c, s)
-        }
-        fun dome(x: Float, y: Float, z: Float, size: Float, deep: Float, mark: Float) = grid(20, 5) { u, w ->
-            val a = w * turn / 4f
-            val c = cos(u * turn); val s = sin(u * turn)
-            floatArrayOf(x + c * cos(a) * size, y + s * cos(a) * size, z + sin(a) * deep, c * cos(a), s * cos(a), sin(a), mark, 0f)
-        }
-        disc(0.012f, -0.022f, -0.004f, r * 1.42f, 12f)
-        for (side in intArrayOf(-1, 1)) {
-            dome(side * r * 0.80f, r * 0.84f, 0f, r * 0.40f, 0.016f, 3f)
-            dome(side * r * 0.82f, r * 0.86f, 0.010f, r * 0.25f, 0.010f, 4f)
-        }
-        disc(0f, 0f, 0.012f, r, 0f)
-        grid(40, 10) { u, w ->
-            val a = w * turn
-            val c = cos(u * turn); val s = sin(u * turn)
-            val rim = r + r * 0.11f * cos(a)
-            floatArrayOf(c * rim, s * rim, 0.012f + r * 0.13f * sin(a), c * cos(a), s * cos(a), sin(a), 2f, 0f)
-        }
-        val vb = VertexBuffer.Builder().vertexCount(v.size / 9).bufferCount(1)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 36)
-            .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 12, 36)
-            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.FLOAT4, 20, 36).build(engine)
-        vb.setBufferAt(engine, 0, floats(v.toFloatArray()))
-        val ib = IndexBuffer.Builder().indexCount(idx.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
-        ib.setBuffer(engine, shorts(idx.toShortArray()))
-        vertexBuffers += vb; indexBuffers += ib
-        clock = material("clock").apply { setParameter("turns", 0f, 0f, 0f) }
+    private fun hang(mesh: Triple<VertexBuffer, IndexBuffer, Int>, mi: MaterialInstance): Int {
         val e = EntityManager.get().create()
-        RenderableManager.Builder(1).boundingBox(Box(CLOCK[0], CLOCK[1], CLOCK[2], 0.3f, 0.3f, 0.1f))
-            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib)
-            .material(0, clock).castShadows(false).receiveShadows(false).priority(0).build(engine, e)
+        RenderableManager.Builder(1).boundingBox(Box(0f, 1f, -1.3f, 2f, 1f, 0.2f))
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, mesh.first, mesh.second, 0, mesh.third)
+            .material(0, mi).castShadows(false).receiveShadows(false).priority(0).build(engine, e)
         scene.addEntity(e)
         entities += e
+        return e
+    }
+
+    private fun crafted(c: Craft): Triple<VertexBuffer, IndexBuffer, Int> {
+        val stride = Craft.FLOATS * 4
+        val vb = VertexBuffer.Builder().vertexCount(c.count).bufferCount(1)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, stride)
+            .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 12, stride)
+            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.FLOAT4, 20, stride).build(engine)
+        vb.setBufferAt(engine, 0, floats(c.vertices))
+        vertexBuffers += vb
+        return Triple(vb, indexBuffer(c.indices), c.indices.size)
+    }
+
+    private fun decorate() {
+        clock = material("clock").apply { setParameter("turns", 0f, 0f, 0f) }
+        hang(crafted(Craft.clock(CLOCK, CLOCK_RADIUS)), clock)
+        buntingEntity = hang(crafted(Craft.bunting()), clock)
+        photo = material("photo")
+        val picture = Craft(PORTRAIT[0], PORTRAIT[1], PORTRAIT[2]).apply { panel(0f, 0f, 0.006f, PORTRAIT_W, PORTRAIT_H) }
+        portraitEntities = intArrayOf(hang(crafted(Craft.frame(PORTRAIT, PORTRAIT_W, PORTRAIT_H)), clock), hang(crafted(picture), photo))
+        bunting = false
+        setPortrait(null)
+    }
+
+    private fun reveal(e: Int, on: Boolean) = engine.renderableManager.run { setLayerMask(getInstance(e), 0xff, if (on) 1 else 0) }
+
+    var bunting = false
+        set(v) { field = v; reveal(buntingEntity, v) }
+
+    /** The framed picture over the bed; null takes it down. */
+    fun setPortrait(picture: Bitmap?) {
+        portraitEntities.forEach { reveal(it, picture != null) }
+        if (picture == null) return
+        val w = 256; val h = 400
+        val small = Bitmap.createScaledBitmap(picture, w, h, true)
+        val pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+        small.copyPixelsToBuffer(pixels)
+        pixels.flip()
+        val next = Texture.Builder().width(w).height(h).levels(6).sampler(Texture.Sampler.SAMPLER_2D)
+            .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE).format(Texture.InternalFormat.RGBA8).build(engine)
+        next.setImage(engine, 0, Texture.PixelBufferDescriptor(pixels, Texture.Format.RGBA, Texture.Type.UBYTE))
+        next.generateMipmaps(engine)
+        photo.setParameter("photo", next, TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE))
+        portraitTexture?.let { textures.remove(it); engine.destroyTexture(it) }
+        portraitTexture = next
+        textures += next
+    }
+
+    /** One plain picture of the room without buttons or lens weaving, handed over on the main thread. */
+    fun photograph(done: (Bitmap) -> Unit) { shutter = done }
+
+    private inner class Darkroom(val width: Int, val height: Int) {
+        private val color = Texture.Builder().width(width).height(height).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
+            .format(Texture.InternalFormat.RGBA8).usage(Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE).build(engine)
+        private val depth = Texture.Builder().width(width).height(height).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
+            .format(Texture.InternalFormat.DEPTH24).usage(Texture.Usage.DEPTH_ATTACHMENT).build(engine)
+        private val target = RenderTarget.Builder().texture(RenderTarget.AttachmentPoint.COLOR, color)
+            .texture(RenderTarget.AttachmentPoint.DEPTH, depth).build(engine)
+        private val shot = engine.createView().also {
+            it.scene = scene; it.camera = camera; it.renderTarget = target
+            it.viewport = Viewport(0, 0, width, height)
+            it.isPostProcessingEnabled = false
+            it.isShadowingEnabled = false
+            it.antiAliasing = View.AntiAliasing.NONE
+            it.setScreenSpaceRefractionEnabled(false)
+        }
+
+        fun develop(done: (Bitmap) -> Unit) {
+            renderer.render(shot)
+            val pixels = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder())
+            renderer.readPixels(target, 0, 0, width, height, Texture.PixelBufferDescriptor(
+                pixels, Texture.Format.RGBA, Texture.Type.UBYTE, 1, 0, 0, 0, Handler(Looper.getMainLooper())
+            ) {
+                pixels.rewind()
+                done(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(pixels); setHasAlpha(false) })
+            })
+        }
+
+        fun destroy() {
+            engine.destroyView(shot)
+            engine.destroyRenderTarget(target)
+            engine.destroyTexture(color)
+            engine.destroyTexture(depth)
+        }
     }
 
     fun setClock(secondOfDay: Int) {
@@ -713,6 +776,11 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
         // beginFrame consumes this, so set later it would apply to the following frame.
         if (lightfield != null) renderer.setPresentationTime(frameTimeNanos + DEEP_PRESENT_NANOS)
         if (!renderer.beginFrame(sc, frameTimeNanos)) return false
+        shutter?.let {
+            shutter = null
+            val room = darkroom ?: Darkroom(PHOTO_WIDTH, (PHOTO_WIDTH / aspect).toInt() and 1.inv()).also { d -> darkroom = d }
+            room.develop(it)
+        }
         lightfield?.render(renderer) ?: renderer.render(view)
         renderer.endFrame()
         return true
@@ -758,6 +826,7 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
     fun destroy() {
         uiHelper.detach()
         lightfield?.destroy()
+        darkroom?.destroy()
         coat.release()
         scene.removeEntities(asset.entities)
         loader.destroyAsset(asset)

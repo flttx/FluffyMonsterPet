@@ -17,6 +17,10 @@ class PetStore(context: Context) {
     var depth: Boolean
         get() = p.getBoolean("depth", true)
         set(v) = p.edit().putBoolean("depth", v).apply()
+    /** Name of the photo in the frame; null shows the newest. */
+    var portrait: String?
+        get() = p.getString("portrait", null)
+        set(v) = p.edit().putString("portrait", v).apply()
     var hintsSeen: Int
         get() = p.getInt("hints", 0)
         set(v) = p.edit().putInt("hints", v).apply()

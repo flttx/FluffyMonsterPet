@@ -1,10 +1,13 @@
 package com.fluffymonster.pet
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
@@ -13,13 +16,18 @@ import com.fluffymonster.pet.audio.PetVoice
 import com.fluffymonster.pet.engine.Lens
 import com.fluffymonster.pet.engine.PetStage
 import com.fluffymonster.pet.engine.StageAssets
+import com.fluffymonster.pet.play.Album
+import com.fluffymonster.pet.play.AlbumPhoto
 import com.fluffymonster.pet.play.PetDirector
 import com.fluffymonster.pet.play.PetMind
 import com.fluffymonster.pet.play.PetStore
 import com.fluffymonster.pet.play.PetUi
 import com.fluffymonster.pet.play.Spark
+import com.fluffymonster.pet.play.Unlock
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.concurrent.Executors
 import kotlin.math.sqrt
 
 /** Glue between Android (touch, sensors, vsync, lifecycle) and the pet. Main thread only. */
@@ -30,7 +38,8 @@ class PetSession(
     private val store: PetStore,
     onUi: (PetUi) -> Unit,
     onToast: (String) -> Unit,
-    onSpark: (Spark, Float, Float, Int) -> Unit
+    onSpark: (Spark, Float, Float, Int) -> Unit,
+    private val onAlbum: (List<AlbumPhoto>) -> Unit
 ) : Choreographer.FrameCallback, SensorEventListener {
     private val mind = PetMind(store.load())
     val voice = PetVoice(context).apply { muted = store.muted }
@@ -50,8 +59,16 @@ class PetSession(
     private val head = FloatArray(2)
     var onHead: (Float, Float) -> Unit = { _, _ -> }
 
+    private val main = Handler(Looper.getMainLooper())
+    private val album = Album(File(context.filesDir, "album"))
+    private val io = Executors.newSingleThreadExecutor()
+    /** Milestones already in the album; each is kept once. */
+    private val seen = album.photos().mapTo(HashSet()) { it.tag }
+
     init {
-        director = PetDirector(stage, mind, voice, onSpark, onToast, onUi)
+        director = PetDirector(stage, mind, voice, onSpark, onToast, onUi) { tag ->
+            if (seen.add(tag)) photograph(tag) {}
+        }
         director.scene = store.scene
         director.snapScene()
         stage.onResize = director.touch::resize
@@ -70,6 +87,35 @@ class PetSession(
         return true
     }
 
+    fun photograph(tag: String = Album.SNAP, saved: () -> Unit) = stage.photograph { picture ->
+        filed({ album.save(picture, tag, System.currentTimeMillis()) }, saved)
+    }
+
+    fun forget(photo: AlbumPhoto) = filed({ photo.file.delete() })
+
+    fun frame(photo: AlbumPhoto) {
+        store.portrait = photo.file.name
+        filed({})
+    }
+
+    /** Changes the album off the main thread, then refreshes the list and the picture on the wall. */
+    private fun filed(change: () -> Unit, done: () -> Unit = {}) {
+        if (io.isShutdown) return
+        val hung = Unlock.PORTRAIT.openAt(mind.level)
+        val chosen = store.portrait
+        io.execute {
+            change()
+            val photos = album.photos()
+            val picture = if (hung) (photos.firstOrNull { it.file.name == chosen } ?: photos.firstOrNull())?.let { BitmapFactory.decodeFile(it.file.path) } else null
+            main.post {
+                if (io.isShutdown) return@post
+                stage.setPortrait(picture)
+                onAlbum(photos)
+                done()
+            }
+        }
+    }
+
     /** Returns false when 3D was asked for but the panel's calibration cannot be read. */
     fun applyDepth(): Boolean {
         val lens = if (store.depth) Lens.ofThisDevice() else null
@@ -85,6 +131,7 @@ class PetSession(
         readClock()
         mind.open(System.currentTimeMillis(), LocalDate.now().toEpochDay(), hour)
         director.arrive()
+        filed({})
         Choreographer.getInstance().postFrameCallback(this)
         accelerometer?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
     }
@@ -101,6 +148,7 @@ class PetSession(
 
     fun destroy() {
         stop()
+        io.shutdown()
         voice.release()
         stage.destroy()
     }

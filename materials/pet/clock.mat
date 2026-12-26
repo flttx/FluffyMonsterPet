@@ -53,9 +53,14 @@ fragment {
             col = mix(col, vec3(0.29, 0.19, 0.15), ink(min(hand(uv, t.x, 0.0, 0.42, 0.062), hand(uv, t.y, 0.0, 0.66, 0.046)), px));
             col = mix(col, vec3(0.90, 0.36, 0.36), ink(min(hand(uv, t.z, 0.16, 0.72, 0.014), r - 0.075), px));
         } else {
-            col = uv.x < 2.5 ? vec3(0.76, 0.51, 0.31) : uv.x < 3.5 ? vec3(0.36, 0.63, 0.65) : vec3(0.93, 0.66, 0.62);
+            col = uv.x < 2.5 ? vec3(0.76, 0.51, 0.31) : uv.x < 3.5 ? vec3(0.36, 0.63, 0.65) : uv.x < 4.5 ? vec3(0.93, 0.66, 0.62)
+                : uv.x < 5.5 ? vec3(0.93, 0.71, 0.32) : uv.x < 6.5 ? vec3(0.98, 0.93, 0.84) : vec3(1.0, 0.85, 0.48);
             vec3 N = normalize(getWorldGeometricNormalVector());
             col *= 0.72 + 0.42 * clamp((dot(N, vec3(0.4484, 0.7672, 0.4583)) + 0.3) / 1.3, 0.0, 1.0);
+        }
+        if (uv.x > 6.5 && uv.x < 7.5) {
+            material.baseColor = vec4(mix(col, vec3(1.0, 0.90, 0.60), 0.85 * materialParams.dusk), 1.0);
+            return;
         }
         col *= mix(vec3(1.0), vec3(0.80, 0.66, 0.58), materialParams.dusk) * materialParams.roomTint;
         material.baseColor = vec4(col, 1.0);
