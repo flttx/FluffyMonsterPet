@@ -103,9 +103,12 @@ class PetSession(
     override fun doFrame(nanos: Long) {
         if (!running) return
         Choreographer.getInstance().postFrameCallback(this)
+        // Five eyes take longer than one refresh; an even 30 looks smoother than a mix of 60 and 30.
+        val deep = stage.lens != null
+        if (deep && nanos - lastNanos < DEEP_FRAME_NANOS) return
         val raw = if (lastNanos == 0L) 1f / 60f else (nanos - lastNanos) * 1e-9f
         lastNanos = nanos
-        pacer.frame(raw)?.let(stage::setQuality)
+        if (!deep) pacer.frame(raw)?.let(stage::setQuality)
         val began = System.nanoTime()
         director.update(raw.coerceIn(0.001f, 0.05f), android.os.SystemClock.uptimeMillis())
         pacer.work += System.nanoTime() - began
@@ -136,6 +139,11 @@ class PetSession(
     }
 
     override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
+
+    private companion object {
+        /** A little under 1/30 s, so vsync jitter never costs an extra refresh. */
+        const val DEEP_FRAME_NANOS = 29_000_000L
+    }
 }
 
 /** Lowers fur quality when frames run long and raises it again only after a long calm stretch. */

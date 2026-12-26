@@ -78,7 +78,7 @@ def pet():
     # Colour and light live on the vertices, so markings, horn ridges and the face need their edges kept.
     attrs = np.hstack([nrm, dye, fur[:, :2], clean, emote, (u * sv)[:, :k]])
     w = [0.15] * 3 + [0.6] * 3 + [0.05, 0.3] + [0.15] * 8 + [0.02] * k
-    return simplify(body, pos, attrs, w, PIXEL, lock), simplify(shell, pos[:furry], attrs[:furry], w, PIXEL, lock[:furry], options=LOCK_BORDER)
+    return simplify(body, pos, attrs, w, PIXEL / 2, lock), simplify(shell, pos[:furry], attrs[:furry], w, PIXEL, lock[:furry], options=LOCK_BORDER)
 
 
 def seen(tris, pos):

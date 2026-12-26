@@ -94,6 +94,8 @@ class TouchField {
 /** Owns Filament: scene, materials, camera and picking. Contains no gameplay. */
 class PetStage(context: Context, private val surfaceView: SurfaceView, private val assets: StageAssets) {
     companion object {
+        /** Lands on the third 60 Hz refresh: drawing takes about two, so one is left to hide slow frames. */
+        private const val DEEP_PRESENT_NANOS = 41_000_000L
         init {
             Filament.init()
             Gltfio.init()
@@ -637,7 +639,11 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
 
     fun render(frameTimeNanos: Long): Boolean {
         val sc = swapChain ?: return false
-        if (!uiHelper.isReadyToRender || !renderer.beginFrame(sc, frameTimeNanos)) return false
+        if (!uiHelper.isReadyToRender) return false
+        // A quick 3D frame waits for its slot; shown early, it would leave a gap before the next one.
+        // beginFrame consumes this, so set later it would apply to the following frame.
+        if (lightfield != null) renderer.setPresentationTime(frameTimeNanos + DEEP_PRESENT_NANOS)
+        if (!renderer.beginFrame(sc, frameTimeNanos)) return false
         lightfield?.render(renderer) ?: renderer.render(view)
         renderer.endFrame()
         return true
@@ -710,7 +716,11 @@ class PetStage(context: Context, private val surfaceView: SurfaceView, private v
 
     private fun compile(name: String): Material = compiled.getOrPut(name) {
         val buf = assets.materials.getValue(name)
-        Material.Builder().payload(buf, buf.remaining()).build(engine).also { materials += it }
+        Material.Builder().payload(buf, buf.remaining()).build(engine).also {
+            materials += it
+            // Otherwise the first yawn or tear freezes the picture for half a second while its shader builds.
+            it.compile(Material.CompilerPriorityQueue.HIGH, Material.UserVariantFilterBit.SKINNING, null, null)
+        }
     }
 
     private fun newInstance(m: Material): MaterialInstance = m.createInstance().also {
