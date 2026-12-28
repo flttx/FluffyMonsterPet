@@ -1,0 +1,12 @@
+# Compiled ahead of time; interpreted, the first toast or toy drag blocks the main thread for up to 160 ms.
+HSPLcom/fluffymonster/pet/**->**(**)**
+Lcom/fluffymonster/pet/**;
+HSPLcom/google/android/filament/**->**(**)**
+HSPLandroidx/compose/animation/**->**(**)**
+HSPLandroidx/compose/foundation/**->**(**)**
+HSPLandroidx/compose/material3/**->**(**)**
+HSPLandroidx/compose/runtime/**->**(**)**
+HSPLandroidx/compose/ui/**->**(**)**
+HSPLandroidx/collection/**->**(**)**
+HSPLkotlin/**->**(**)**
+HSPLkotlinx/coroutines/**->**(**)**

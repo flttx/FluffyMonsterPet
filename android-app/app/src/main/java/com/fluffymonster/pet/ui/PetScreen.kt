@@ -205,7 +205,7 @@ fun PetScreen() {
                 }
             })
         }
-        SparkLayer(sparks, Modifier.fillMaxSize())
+        SparkLayer(sparks, if (depth) PetSession.DEEP_FRAME_NANOS else 0L, Modifier.fillMaxSize())
 
         val dark = ui.dark
         val ink = if (dark) Cream else Cocoa

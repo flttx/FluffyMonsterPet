@@ -204,7 +204,7 @@ class PetSession(
 
     override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
 
-    private companion object {
+    companion object {
         /** A little under 1/30 s, so vsync jitter never costs an extra refresh. */
         const val DEEP_FRAME_NANOS = 29_000_000L
     }

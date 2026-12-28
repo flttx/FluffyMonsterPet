@@ -124,13 +124,16 @@ class SparkField {
     }
 }
 
+/** [minNanos] holds redraws back: each one repaints the full-screen overlay on the GPU that 3D needs. */
 @Composable
-fun SparkLayer(field: SparkField, modifier: Modifier) {
-    LaunchedEffect(field.version) {
+fun SparkLayer(field: SparkField, minNanos: Long, modifier: Modifier) {
+    LaunchedEffect(field.version, minNanos) {
         var last = withFrameNanos { it }
         while (!field.idle) withFrameNanos {
-            field.step(((it - last) * 1e-9f).coerceIn(0f, 0.05f))
-            last = it
+            if (it - last >= minNanos) {
+                field.step(((it - last) * 1e-9f).coerceIn(0f, 0.05f))
+                last = it
+            }
         }
     }
     Canvas(modifier) {
